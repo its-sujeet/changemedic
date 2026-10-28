@@ -4,6 +4,12 @@
 
 replicaCount: 1
 
+strategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxSurge: 1
+    maxUnavailable: 0
+
 image:
   repository: ghcr.io/its-sujeet/changemedic-payments-api
   tag: "1.0.0"
@@ -60,9 +66,14 @@ service:
 podAnnotations: {}
 podLabels: {}
 
-securityContext:
+podSecurityContext:
   runAsNonRoot: true
   runAsUser: 10001
+  seccompProfile:
+    type: RuntimeDefault
+
+# Container-level only: capabilities is not valid on the pod securityContext.
+containerSecurityContext:
   allowPrivilegeEscalation: false
   capabilities:
     drop: ["ALL"]

@@ -13,6 +13,7 @@ FILE="deploy/scenarios/${SCENARIO}.yaml"
 helm upgrade payments-api deploy/charts/payments-api \
   --namespace "$DEMO_NS" \
   --reuse-values \
+  -f deploy/scenarios/_downtime.yaml \
   -f "$FILE"
 echo "applied $FILE"
 kubectl -n "$DEMO_NS" rollout status deploy/payments-api --timeout=10s || true

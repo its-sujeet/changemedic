@@ -55,7 +55,8 @@ jobs:
           helm template payments-api deploy/charts/payments-api -n demo > /dev/null
           for f in deploy/scenarios/s*.yaml; do
             echo "rendering $f"
-            helm template payments-api deploy/charts/payments-api -n demo -f "$f" > /dev/null
+            helm template payments-api deploy/charts/payments-api -n demo \
+              -f deploy/scenarios/_downtime.yaml -f "$f" > /dev/null
           done
           helm template changemedic deploy/charts/changemedic -n changemedic > /dev/null
 

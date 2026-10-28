@@ -1,0 +1,11 @@
+# Applied together with every scenario overlay.
+#
+# Defaults keep one healthy replica serving during a rollout, which hides the
+# fault behind a green endpoint. Scenarios force a stop-the-world rollout so the
+# failure is user-visible (503 / no endpoints), which is what makes the incident
+# worth investigating and the replay worth running.
+strategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxSurge: 0
+    maxUnavailable: 1
