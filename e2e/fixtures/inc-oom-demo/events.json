@@ -1,0 +1,1019 @@
+[
+  {
+    "reason": "Scheduled",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-6b6594db96-r6t8h",
+    "message": "Successfully assigned demo/payments-api-6b6594db96-r6t8h to changemedic",
+    "last_seen": "2026-10-28T11:06:47+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Pulled",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-6b6594db96-r6t8h",
+    "message": "Container image \"ghcr.io/its-sujeet/changemedic-payments-api:1.0.0\" already present on machine and can be accessed by the pod",
+    "last_seen": "2026-10-28T11:06:47+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Created",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-6b6594db96-r6t8h",
+    "message": "Container created",
+    "last_seen": "2026-10-28T11:06:47+00:00",
+    "warning": false
+  },
+  {
+    "reason": "SuccessfulCreate",
+    "type": "Normal",
+    "count": 1,
+    "object": "ReplicaSet/payments-api-6b6594db96",
+    "message": "Created pod: payments-api-6b6594db96-r6t8h",
+    "last_seen": "2026-10-28T11:06:47+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Started",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-6b6594db96-r6t8h",
+    "message": "Container started",
+    "last_seen": "2026-10-28T11:06:48+00:00",
+    "warning": false
+  },
+  {
+    "reason": "ScalingReplicaSet",
+    "type": "Normal",
+    "count": 1,
+    "object": "Deployment/payments-api",
+    "message": "Scaled up replica set payments-api-dd484cb58 from 0 to 1",
+    "last_seen": "2026-10-28T11:07:07+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Scheduled",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-dd484cb58-lnm22",
+    "message": "Successfully assigned demo/payments-api-dd484cb58-lnm22 to changemedic",
+    "last_seen": "2026-10-28T11:07:07+00:00",
+    "warning": false
+  },
+  {
+    "reason": "SuccessfulCreate",
+    "type": "Normal",
+    "count": 1,
+    "object": "ReplicaSet/payments-api-dd484cb58",
+    "message": "Created pod: payments-api-dd484cb58-lnm22",
+    "last_seen": "2026-10-28T11:07:07+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Pulled",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-dd484cb58-lnm22",
+    "message": "Container image \"ghcr.io/its-sujeet/changemedic-payments-api:1.1.0\" already present on machine and can be accessed by the pod",
+    "last_seen": "2026-10-28T11:07:08+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Created",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-dd484cb58-lnm22",
+    "message": "Container created",
+    "last_seen": "2026-10-28T11:07:08+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Started",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-dd484cb58-lnm22",
+    "message": "Container started",
+    "last_seen": "2026-10-28T11:07:08+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Killing",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-6b6594db96-r6t8h",
+    "message": "Stopping container payments-api",
+    "last_seen": "2026-10-28T11:07:14+00:00",
+    "warning": false
+  },
+  {
+    "reason": "SuccessfulDelete",
+    "type": "Normal",
+    "count": 1,
+    "object": "ReplicaSet/payments-api-6b6594db96",
+    "message": "Deleted pod: payments-api-6b6594db96-r6t8h",
+    "last_seen": "2026-10-28T11:07:14+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Scheduled",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-6b6594db96-l5bv2",
+    "message": "Successfully assigned demo/payments-api-6b6594db96-l5bv2 to changemedic",
+    "last_seen": "2026-10-28T11:07:39+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Pulled",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-6b6594db96-l5bv2",
+    "message": "Container image \"ghcr.io/its-sujeet/changemedic-payments-api:1.0.0\" already present on machine and can be accessed by the pod",
+    "last_seen": "2026-10-28T11:07:39+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Created",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-6b6594db96-l5bv2",
+    "message": "Container created",
+    "last_seen": "2026-10-28T11:07:39+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Started",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-6b6594db96-l5bv2",
+    "message": "Container started",
+    "last_seen": "2026-10-28T11:07:39+00:00",
+    "warning": false
+  },
+  {
+    "reason": "SuccessfulCreate",
+    "type": "Normal",
+    "count": 1,
+    "object": "ReplicaSet/payments-api-6b6594db96",
+    "message": "Created pod: payments-api-6b6594db96-l5bv2",
+    "last_seen": "2026-10-28T11:07:39+00:00",
+    "warning": false
+  },
+  {
+    "reason": "ScalingReplicaSet",
+    "type": "Normal",
+    "count": 1,
+    "object": "Deployment/payments-api",
+    "message": "Scaled down replica set payments-api-dd484cb58 from 1 to 0",
+    "last_seen": "2026-10-28T11:07:41+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Killing",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-dd484cb58-lnm22",
+    "message": "Stopping container payments-api",
+    "last_seen": "2026-10-28T11:07:41+00:00",
+    "warning": false
+  },
+  {
+    "reason": "SuccessfulDelete",
+    "type": "Normal",
+    "count": 1,
+    "object": "ReplicaSet/payments-api-dd484cb58",
+    "message": "Deleted pod: payments-api-dd484cb58-lnm22",
+    "last_seen": "2026-10-28T11:07:41+00:00",
+    "warning": false
+  },
+  {
+    "reason": "ScalingReplicaSet",
+    "type": "Normal",
+    "count": 1,
+    "object": "Deployment/payments-api",
+    "message": "Scaled up replica set payments-api-f458d58fd from 0 to 1",
+    "last_seen": "2026-10-28T11:07:51+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Scheduled",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-f458d58fd-5m99t",
+    "message": "Successfully assigned demo/payments-api-f458d58fd-5m99t to changemedic",
+    "last_seen": "2026-10-28T11:07:51+00:00",
+    "warning": false
+  },
+  {
+    "reason": "SuccessfulCreate",
+    "type": "Normal",
+    "count": 1,
+    "object": "ReplicaSet/payments-api-f458d58fd",
+    "message": "Created pod: payments-api-f458d58fd-5m99t",
+    "last_seen": "2026-10-28T11:07:51+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Pulled",
+    "type": "Normal",
+    "count": 4,
+    "object": "Pod/payments-api-f458d58fd-5m99t",
+    "message": "Container image \"ghcr.io/its-sujeet/changemedic-payments-api:1.0.0\" already present on machine and can be accessed by the pod",
+    "last_seen": "2026-10-28T11:08:28+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Created",
+    "type": "Normal",
+    "count": 4,
+    "object": "Pod/payments-api-f458d58fd-5m99t",
+    "message": "Container created",
+    "last_seen": "2026-10-28T11:08:28+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Started",
+    "type": "Normal",
+    "count": 4,
+    "object": "Pod/payments-api-f458d58fd-5m99t",
+    "message": "Container started",
+    "last_seen": "2026-10-28T11:08:28+00:00",
+    "warning": false
+  },
+  {
+    "reason": "BackOff",
+    "type": "Warning",
+    "count": 9,
+    "object": "Pod/payments-api-f458d58fd-5m99t",
+    "message": "Back-off restarting failed container payments-api in pod payments-api-f458d58fd-5m99t_demo(f855645f-e38a-4e84-8fc1-4a45cf74fdfd)",
+    "last_seen": "2026-10-28T11:08:32+00:00",
+    "warning": true
+  },
+  {
+    "reason": "ScalingReplicaSet",
+    "type": "Normal",
+    "count": 1,
+    "object": "Deployment/payments-api",
+    "message": "Scaled down replica set payments-api-f458d58fd from 1 to 0",
+    "last_seen": "2026-10-28T11:08:48+00:00",
+    "warning": false
+  },
+  {
+    "reason": "SuccessfulDelete",
+    "type": "Normal",
+    "count": 1,
+    "object": "ReplicaSet/payments-api-f458d58fd",
+    "message": "Deleted pod: payments-api-f458d58fd-5m99t",
+    "last_seen": "2026-10-28T11:08:48+00:00",
+    "warning": false
+  },
+  {
+    "reason": "ScalingReplicaSet",
+    "type": "Normal",
+    "count": 1,
+    "object": "Deployment/payments-api",
+    "message": "Scaled up replica set payments-api-849cb9c8c9 from 0 to 1",
+    "last_seen": "2026-10-28T11:08:53+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Scheduled",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-849cb9c8c9-swdmf",
+    "message": "Successfully assigned demo/payments-api-849cb9c8c9-swdmf to changemedic",
+    "last_seen": "2026-10-28T11:08:53+00:00",
+    "warning": false
+  },
+  {
+    "reason": "SuccessfulCreate",
+    "type": "Normal",
+    "count": 1,
+    "object": "ReplicaSet/payments-api-849cb9c8c9",
+    "message": "Created pod: payments-api-849cb9c8c9-swdmf",
+    "last_seen": "2026-10-28T11:08:53+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Pulled",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-849cb9c8c9-swdmf",
+    "message": "Container image \"ghcr.io/its-sujeet/changemedic-payments-api:1.0.0\" already present on machine and can be accessed by the pod",
+    "last_seen": "2026-10-28T11:08:54+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Created",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-849cb9c8c9-swdmf",
+    "message": "Container created",
+    "last_seen": "2026-10-28T11:08:54+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Started",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-849cb9c8c9-swdmf",
+    "message": "Container started",
+    "last_seen": "2026-10-28T11:08:54+00:00",
+    "warning": false
+  },
+  {
+    "reason": "ScalingReplicaSet",
+    "type": "Normal",
+    "count": 1,
+    "object": "Deployment/payments-api",
+    "message": "Scaled down replica set payments-api-849cb9c8c9 from 1 to 0",
+    "last_seen": "2026-10-28T11:09:34+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Unhealthy",
+    "type": "Warning",
+    "count": 8,
+    "object": "Pod/payments-api-849cb9c8c9-swdmf",
+    "message": "Readiness probe failed: HTTP probe failed with statuscode: 404",
+    "last_seen": "2026-10-28T11:09:34+00:00",
+    "warning": true
+  },
+  {
+    "reason": "Killing",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-849cb9c8c9-swdmf",
+    "message": "Stopping container payments-api",
+    "last_seen": "2026-10-28T11:09:34+00:00",
+    "warning": false
+  },
+  {
+    "reason": "SuccessfulDelete",
+    "type": "Normal",
+    "count": 1,
+    "object": "ReplicaSet/payments-api-849cb9c8c9",
+    "message": "Deleted pod: payments-api-849cb9c8c9-swdmf",
+    "last_seen": "2026-10-28T11:09:34+00:00",
+    "warning": false
+  },
+  {
+    "reason": "ScalingReplicaSet",
+    "type": "Normal",
+    "count": 1,
+    "object": "Deployment/payments-api",
+    "message": "Scaled up replica set payments-api-f57ffdb55 from 0 to 1",
+    "last_seen": "2026-10-28T11:09:39+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Killing",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-6b6594db96-l5bv2",
+    "message": "Stopping container payments-api",
+    "last_seen": "2026-10-28T11:09:39+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Scheduled",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-f57ffdb55-m9ccf",
+    "message": "Successfully assigned demo/payments-api-f57ffdb55-m9ccf to changemedic",
+    "last_seen": "2026-10-28T11:09:39+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Pulled",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-f57ffdb55-m9ccf",
+    "message": "Container image \"ghcr.io/its-sujeet/changemedic-payments-api:1.0.0\" already present on machine and can be accessed by the pod",
+    "last_seen": "2026-10-28T11:09:39+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Created",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-f57ffdb55-m9ccf",
+    "message": "Container created",
+    "last_seen": "2026-10-28T11:09:39+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Started",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-f57ffdb55-m9ccf",
+    "message": "Container started",
+    "last_seen": "2026-10-28T11:09:39+00:00",
+    "warning": false
+  },
+  {
+    "reason": "SuccessfulDelete",
+    "type": "Normal",
+    "count": 1,
+    "object": "ReplicaSet/payments-api-6b6594db96",
+    "message": "Deleted pod: payments-api-6b6594db96-l5bv2",
+    "last_seen": "2026-10-28T11:09:39+00:00",
+    "warning": false
+  },
+  {
+    "reason": "SuccessfulCreate",
+    "type": "Normal",
+    "count": 1,
+    "object": "ReplicaSet/payments-api-f57ffdb55",
+    "message": "Created pod: payments-api-f57ffdb55-m9ccf",
+    "last_seen": "2026-10-28T11:09:39+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Scheduled",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/curl-probe",
+    "message": "Successfully assigned demo/curl-probe to changemedic",
+    "last_seen": "2026-10-28T11:10:04+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Pulling",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/curl-probe",
+    "message": "Pulling image \"curlimages/curl:8.11.0\"",
+    "last_seen": "2026-10-28T11:10:04+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Pulled",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/curl-probe",
+    "message": "Successfully pulled image \"curlimages/curl:8.11.0\" in 12.925s (12.925s including waiting). Image size: 27348492 bytes.",
+    "last_seen": "2026-10-28T11:10:17+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Created",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/curl-probe",
+    "message": "Container created",
+    "last_seen": "2026-10-28T11:10:17+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Started",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/curl-probe",
+    "message": "Container started",
+    "last_seen": "2026-10-28T11:10:17+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Scheduled",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/p2",
+    "message": "Successfully assigned demo/p2 to changemedic",
+    "last_seen": "2026-10-28T11:10:48+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Pulled",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/p2",
+    "message": "Container image \"curlimages/curl:8.11.0\" already present on machine and can be accessed by the pod",
+    "last_seen": "2026-10-28T11:10:49+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Created",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/p2",
+    "message": "Container created",
+    "last_seen": "2026-10-28T11:10:49+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Started",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/p2",
+    "message": "Container started",
+    "last_seen": "2026-10-28T11:10:49+00:00",
+    "warning": false
+  },
+  {
+    "reason": "ScalingReplicaSet",
+    "type": "Normal",
+    "count": 3,
+    "object": "Deployment/payments-api",
+    "message": "Scaled up replica set payments-api-6b6594db96 from 0 to 1",
+    "last_seen": "2026-10-28T11:11:06+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Scheduled",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-6b6594db96-7xgnh",
+    "message": "Successfully assigned demo/payments-api-6b6594db96-7xgnh to changemedic",
+    "last_seen": "2026-10-28T11:11:06+00:00",
+    "warning": false
+  },
+  {
+    "reason": "SuccessfulCreate",
+    "type": "Normal",
+    "count": 1,
+    "object": "ReplicaSet/payments-api-6b6594db96",
+    "message": "Created pod: payments-api-6b6594db96-7xgnh",
+    "last_seen": "2026-10-28T11:11:06+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Pulled",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-6b6594db96-7xgnh",
+    "message": "Container image \"ghcr.io/its-sujeet/changemedic-payments-api:1.0.0\" already present on machine and can be accessed by the pod",
+    "last_seen": "2026-10-28T11:11:07+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Created",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-6b6594db96-7xgnh",
+    "message": "Container created",
+    "last_seen": "2026-10-28T11:11:07+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Started",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-6b6594db96-7xgnh",
+    "message": "Container started",
+    "last_seen": "2026-10-28T11:11:07+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Unhealthy",
+    "type": "Warning",
+    "count": 20,
+    "object": "Pod/payments-api-f57ffdb55-m9ccf",
+    "message": "Readiness probe failed: HTTP probe failed with statuscode: 404",
+    "last_seen": "2026-10-28T11:11:13+00:00",
+    "warning": true
+  },
+  {
+    "reason": "Killing",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-f57ffdb55-m9ccf",
+    "message": "Stopping container payments-api",
+    "last_seen": "2026-10-28T11:11:13+00:00",
+    "warning": false
+  },
+  {
+    "reason": "SuccessfulDelete",
+    "type": "Normal",
+    "count": 1,
+    "object": "ReplicaSet/payments-api-f57ffdb55",
+    "message": "Deleted pod: payments-api-f57ffdb55-m9ccf",
+    "last_seen": "2026-10-28T11:11:13+00:00",
+    "warning": false
+  },
+  {
+    "reason": "ScalingReplicaSet",
+    "type": "Normal",
+    "count": 3,
+    "object": "Deployment/payments-api",
+    "message": "Scaled down replica set payments-api-6b6594db96 from 1 to 0",
+    "last_seen": "2026-10-28T11:11:18+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Killing",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-6b6594db96-7xgnh",
+    "message": "Stopping container payments-api",
+    "last_seen": "2026-10-28T11:11:18+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Scheduled",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-6c498c898b-4vzzt",
+    "message": "Successfully assigned demo/payments-api-6c498c898b-4vzzt to changemedic",
+    "last_seen": "2026-10-28T11:11:18+00:00",
+    "warning": false
+  },
+  {
+    "reason": "SuccessfulDelete",
+    "type": "Normal",
+    "count": 1,
+    "object": "ReplicaSet/payments-api-6b6594db96",
+    "message": "Deleted pod: payments-api-6b6594db96-7xgnh",
+    "last_seen": "2026-10-28T11:11:18+00:00",
+    "warning": false
+  },
+  {
+    "reason": "SuccessfulCreate",
+    "type": "Normal",
+    "count": 1,
+    "object": "ReplicaSet/payments-api-6c498c898b",
+    "message": "Created pod: payments-api-6c498c898b-4vzzt",
+    "last_seen": "2026-10-28T11:11:18+00:00",
+    "warning": false
+  },
+  {
+    "reason": "BackOff",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-6c498c898b-4vzzt",
+    "message": "Back-off pulling image \"ghcr.io/its-sujeet/changemedic-payments-api:1.1.0-does-not-exist\"",
+    "last_seen": "2026-10-28T11:11:20+00:00",
+    "warning": true
+  },
+  {
+    "reason": "Failed",
+    "type": "Warning",
+    "count": 1,
+    "object": "Pod/payments-api-6c498c898b-4vzzt",
+    "message": "Error: ImagePullBackOff",
+    "last_seen": "2026-10-28T11:11:20+00:00",
+    "warning": true
+  },
+  {
+    "reason": "Pulling",
+    "type": "Normal",
+    "count": 2,
+    "object": "Pod/payments-api-6c498c898b-4vzzt",
+    "message": "Pulling image \"ghcr.io/its-sujeet/changemedic-payments-api:1.1.0-does-not-exist\"",
+    "last_seen": "2026-10-28T11:11:34+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Failed",
+    "type": "Warning",
+    "count": 2,
+    "object": "Pod/payments-api-6c498c898b-4vzzt",
+    "message": "Failed to pull image \"ghcr.io/its-sujeet/changemedic-payments-api:1.1.0-does-not-exist\": Error response from daemon: Head \"https://ghcr.io/v2/its-sujeet/changemedic-payments-api/manifests/1.1.0-does-not-exist\": unauthorized",
+    "last_seen": "2026-10-28T11:11:36+00:00",
+    "warning": true
+  },
+  {
+    "reason": "Failed",
+    "type": "Warning",
+    "count": 2,
+    "object": "Pod/payments-api-6c498c898b-4vzzt",
+    "message": "Error: ErrImagePull",
+    "last_seen": "2026-10-28T11:11:36+00:00",
+    "warning": true
+  },
+  {
+    "reason": "Scheduled",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-6b6594db96-dql49",
+    "message": "Successfully assigned demo/payments-api-6b6594db96-dql49 to changemedic",
+    "last_seen": "2026-10-28T11:11:43+00:00",
+    "warning": false
+  },
+  {
+    "reason": "SuccessfulCreate",
+    "type": "Normal",
+    "count": 1,
+    "object": "ReplicaSet/payments-api-6b6594db96",
+    "message": "Created pod: payments-api-6b6594db96-dql49",
+    "last_seen": "2026-10-28T11:11:43+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Pulled",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-6b6594db96-dql49",
+    "message": "Container image \"ghcr.io/its-sujeet/changemedic-payments-api:1.0.0\" already present on machine and can be accessed by the pod",
+    "last_seen": "2026-10-28T11:11:44+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Created",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-6b6594db96-dql49",
+    "message": "Container created",
+    "last_seen": "2026-10-28T11:11:44+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Started",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-6b6594db96-dql49",
+    "message": "Container started",
+    "last_seen": "2026-10-28T11:11:44+00:00",
+    "warning": false
+  },
+  {
+    "reason": "SuccessfulDelete",
+    "type": "Normal",
+    "count": 1,
+    "object": "ReplicaSet/payments-api-6c498c898b",
+    "message": "Deleted pod: payments-api-6c498c898b-4vzzt",
+    "last_seen": "2026-10-28T11:11:46+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Scheduled",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-58f657d6-sbj87",
+    "message": "Successfully assigned demo/payments-api-58f657d6-sbj87 to changemedic",
+    "last_seen": "2026-10-28T11:11:50+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Killing",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-6b6594db96-dql49",
+    "message": "Stopping container payments-api",
+    "last_seen": "2026-10-28T11:11:50+00:00",
+    "warning": false
+  },
+  {
+    "reason": "SuccessfulCreate",
+    "type": "Normal",
+    "count": 1,
+    "object": "ReplicaSet/payments-api-58f657d6",
+    "message": "Created pod: payments-api-58f657d6-sbj87",
+    "last_seen": "2026-10-28T11:11:50+00:00",
+    "warning": false
+  },
+  {
+    "reason": "SuccessfulDelete",
+    "type": "Normal",
+    "count": 1,
+    "object": "ReplicaSet/payments-api-6b6594db96",
+    "message": "Deleted pod: payments-api-6b6594db96-dql49",
+    "last_seen": "2026-10-28T11:11:50+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Pulled",
+    "type": "Normal",
+    "count": 3,
+    "object": "Pod/payments-api-58f657d6-sbj87",
+    "message": "Container image \"ghcr.io/its-sujeet/changemedic-payments-api:1.0.0\" already present on machine and can be accessed by the pod",
+    "last_seen": "2026-10-28T11:12:02+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Created",
+    "type": "Normal",
+    "count": 3,
+    "object": "Pod/payments-api-58f657d6-sbj87",
+    "message": "Container created",
+    "last_seen": "2026-10-28T11:12:02+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Started",
+    "type": "Normal",
+    "count": 3,
+    "object": "Pod/payments-api-58f657d6-sbj87",
+    "message": "Container started",
+    "last_seen": "2026-10-28T11:12:02+00:00",
+    "warning": false
+  },
+  {
+    "reason": "BackOff",
+    "type": "Warning",
+    "count": 7,
+    "object": "Pod/payments-api-58f657d6-sbj87",
+    "message": "Back-off restarting failed container payments-api in pod payments-api-58f657d6-sbj87_demo(4f694c66-fbe9-488d-a751-00e944f450cc)",
+    "last_seen": "2026-10-28T11:12:11+00:00",
+    "warning": true
+  },
+  {
+    "reason": "Scheduled",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-6b6594db96-hwvcp",
+    "message": "Successfully assigned demo/payments-api-6b6594db96-hwvcp to changemedic",
+    "last_seen": "2026-10-28T11:12:16+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Pulled",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-6b6594db96-hwvcp",
+    "message": "Container image \"ghcr.io/its-sujeet/changemedic-payments-api:1.0.0\" already present on machine and can be accessed by the pod",
+    "last_seen": "2026-10-28T11:12:16+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Created",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-6b6594db96-hwvcp",
+    "message": "Container created",
+    "last_seen": "2026-10-28T11:12:16+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Started",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-6b6594db96-hwvcp",
+    "message": "Container started",
+    "last_seen": "2026-10-28T11:12:16+00:00",
+    "warning": false
+  },
+  {
+    "reason": "SuccessfulCreate",
+    "type": "Normal",
+    "count": 1,
+    "object": "ReplicaSet/payments-api-6b6594db96",
+    "message": "Created pod: payments-api-6b6594db96-hwvcp",
+    "last_seen": "2026-10-28T11:12:16+00:00",
+    "warning": false
+  },
+  {
+    "reason": "ScalingReplicaSet",
+    "type": "Normal",
+    "count": 8,
+    "object": "Deployment/payments-api",
+    "message": "(combined from similar events): Scaled down replica set payments-api-58f657d6 from 1 to 0",
+    "last_seen": "2026-10-28T11:12:22+00:00",
+    "warning": false
+  },
+  {
+    "reason": "SuccessfulDelete",
+    "type": "Normal",
+    "count": 1,
+    "object": "ReplicaSet/payments-api-58f657d6",
+    "message": "Deleted pod: payments-api-58f657d6-sbj87",
+    "last_seen": "2026-10-28T11:12:22+00:00",
+    "warning": false
+  },
+  {
+    "reason": "SandboxChanged",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-6b6594db96-hwvcp",
+    "message": "Pod sandbox changed, it will be killed and re-created.",
+    "last_seen": "2026-10-28T11:18:39+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Pulled",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-6b6594db96-hwvcp",
+    "message": "Container image \"ghcr.io/its-sujeet/changemedic-payments-api:1.0.0\" already present on machine and can be accessed by the pod",
+    "last_seen": "2026-10-28T11:18:39+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Created",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-6b6594db96-hwvcp",
+    "message": "Container created",
+    "last_seen": "2026-10-28T11:18:39+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Started",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-6b6594db96-hwvcp",
+    "message": "Container started",
+    "last_seen": "2026-10-28T11:18:39+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Unhealthy",
+    "type": "Warning",
+    "count": 1,
+    "object": "Pod/payments-api-6b6594db96-hwvcp",
+    "message": "Readiness probe failed: Get \"http://10.244.0.19:8000/readyz\": dial tcp 10.244.0.19:8000: connect: connection refused",
+    "last_seen": "2026-10-28T11:18:41+00:00",
+    "warning": true
+  },
+  {
+    "reason": "ScalingReplicaSet",
+    "type": "Normal",
+    "count": 1,
+    "object": "Deployment/payments-api",
+    "message": "Scaled down replica set payments-api-6b6594db96 from 1 to 0",
+    "last_seen": "2026-10-28T11:18:48+00:00",
+    "warning": false
+  },
+  {
+    "reason": "ScalingReplicaSet",
+    "type": "Normal",
+    "count": 1,
+    "object": "Deployment/payments-api",
+    "message": "Scaled up replica set payments-api-75d45f66b5 from 0 to 1",
+    "last_seen": "2026-10-28T11:18:48+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Killing",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-6b6594db96-hwvcp",
+    "message": "Stopping container payments-api",
+    "last_seen": "2026-10-28T11:18:48+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Scheduled",
+    "type": "Normal",
+    "count": 1,
+    "object": "Pod/payments-api-75d45f66b5-fgngv",
+    "message": "Successfully assigned demo/payments-api-75d45f66b5-fgngv to changemedic",
+    "last_seen": "2026-10-28T11:18:48+00:00",
+    "warning": false
+  },
+  {
+    "reason": "SuccessfulDelete",
+    "type": "Normal",
+    "count": 1,
+    "object": "ReplicaSet/payments-api-6b6594db96",
+    "message": "Deleted pod: payments-api-6b6594db96-hwvcp",
+    "last_seen": "2026-10-28T11:18:48+00:00",
+    "warning": false
+  },
+  {
+    "reason": "SuccessfulCreate",
+    "type": "Normal",
+    "count": 1,
+    "object": "ReplicaSet/payments-api-75d45f66b5",
+    "message": "Created pod: payments-api-75d45f66b5-fgngv",
+    "last_seen": "2026-10-28T11:18:48+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Unhealthy",
+    "type": "Warning",
+    "count": 1,
+    "object": "Pod/payments-api-6b6594db96-hwvcp",
+    "message": "Liveness probe failed: Get \"http://10.244.0.19:8000/healthz\": dial tcp 10.244.0.19:8000: connect: connection refused",
+    "last_seen": "2026-10-28T11:18:49+00:00",
+    "warning": true
+  },
+  {
+    "reason": "Pulled",
+    "type": "Normal",
+    "count": 3,
+    "object": "Pod/payments-api-75d45f66b5-fgngv",
+    "message": "Container image \"ghcr.io/its-sujeet/changemedic-payments-api:1.0.0\" already present on machine and can be accessed by the pod",
+    "last_seen": "2026-10-28T11:19:03+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Created",
+    "type": "Normal",
+    "count": 3,
+    "object": "Pod/payments-api-75d45f66b5-fgngv",
+    "message": "Container created",
+    "last_seen": "2026-10-28T11:19:03+00:00",
+    "warning": false
+  },
+  {
+    "reason": "Started",
+    "type": "Normal",
+    "count": 3,
+    "object": "Pod/payments-api-75d45f66b5-fgngv",
+    "message": "Container started",
+    "last_seen": "2026-10-28T11:19:03+00:00",
+    "warning": false
+  },
+  {
+    "reason": "BackOff",
+    "type": "Warning",
+    "count": 7,
+    "object": "Pod/payments-api-75d45f66b5-fgngv",
+    "message": "Back-off restarting failed container payments-api in pod payments-api-75d45f66b5-fgngv_demo(7ef61e60-8701-42ff-b81a-2889bc79b7d7)",
+    "last_seen": "2026-10-28T11:19:09+00:00",
+    "warning": true
+  }
+]

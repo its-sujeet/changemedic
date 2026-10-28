@@ -1,0 +1,26 @@
+[
+  {
+    "name": "payments-api",
+    "generation": 14,
+    "observed_generation": 14,
+    "replicas": 1,
+    "updated": 1,
+    "ready": null,
+    "available": null,
+    "conditions": [
+      {
+        "type": "Available",
+        "status": "True",
+        "reason": "MinimumReplicasAvailable",
+        "message": "Deployment has minimum availability."
+      },
+      {
+        "type": "Progressing",
+        "status": "True",
+        "reason": "ReplicaSetUpdated",
+        "message": "ReplicaSet \"payments-api-75d45f66b5\" is progressing."
+      }
+    ],
+    "progressing": "ReplicaSetUpdated"
+  }
+]

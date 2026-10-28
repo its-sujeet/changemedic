@@ -1,0 +1,12 @@
+{
+  "pods_total": 1,
+  "pods_ready": 0,
+  "restarts_total": 2,
+  "waiting_reasons": [
+    "CrashLoopBackOff"
+  ],
+  "terminated_reasons": [
+    "OOMKilled"
+  ],
+  "warning_events": 11
+}

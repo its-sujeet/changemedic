@@ -1,0 +1,26 @@
+{
+  "capsule_version": 1,
+  "incident_id": "inc-oom-demo",
+  "created_at": "2026-10-28T11:19:22+00:00",
+  "severity": "warning",
+  "service": "payments-api",
+  "namespace": "demo",
+  "trigger": {
+    "source": "snapshot",
+    "at": "2026-10-28T11:19:22+00:00"
+  },
+  "deployments": {},
+  "change_set": {},
+  "evidence": {},
+  "hypotheses": [],
+  "reproduction": {
+    "status": "not_attempted"
+  },
+  "verification": {
+    "verified": false
+  },
+  "integrity": {
+    "algorithm": "sha256",
+    "manifest": "manifest.sha256"
+  }
+}

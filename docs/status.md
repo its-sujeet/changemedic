@@ -12,7 +12,7 @@ assumed.
 
 | Check | Result |
 |---|---|
-| `pytest services` | 33 passed |
+| `pytest services` | 39 passed |
 | `ruff check .` | clean |
 | `helm lint` both charts | pass |
 | `helm template` for S1–S5 overlays | pass |
@@ -49,10 +49,15 @@ Git: commit `b229eba` on `main`, pushed to `https://github.com/its-sujeet/change
 
 ## Next step: P2 — collectors + capsule
 
-**Done:** `collectors/capsule.py` — append-only writer, `seal()`/`verify()` over
-`manifest.sha256`, credential redaction, `build_capsule()` skeleton.
-`policies.py` — autonomy ladder (observe/assist/auto) with explained decisions.
-33 tests passing.
+**Done:**
+- `collectors/capsule.py` — append-only writer, `seal()`/`verify()`, redaction
+- `collectors/k8s.py` — pod inventory, event digest, deployment state, summary
+- `policies.py` — autonomy ladder (observe/assist/auto) with explained decisions
+- `scripts/snapshot.py` — live cluster -> sealed capsule, verified against a real
+  S3 incident: `OK inc-oom-demo: 7 files verified`, `terminated_reasons: [OOMKilled]`,
+  `waiting_reasons: [CrashLoopBackOff]`, 11 warning events, `DB_URL` redacted.
+- `e2e/fixtures/inc-oom-demo/` — that capsule, kept for offline P3 development.
+39 tests passing.
 
 **Remaining:**
 

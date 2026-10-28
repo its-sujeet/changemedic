@@ -1,0 +1,16 @@
+[
+  {
+    "name": "payments-api-75d45f66b5-fgngv",
+    "phase": "Running",
+    "ready": false,
+    "restarts": 2,
+    "image": "ghcr.io/its-sujeet/changemedic-payments-api:1.0.0",
+    "image_id": "docker://sha256:022686ec1a35e4182c17185cdfcde35954af68f9cc1b4de447d41a9eae46564f",
+    "node": "changemedic",
+    "waiting_reason": "CrashLoopBackOff",
+    "last_terminated_reason": "OOMKilled",
+    "last_exit_code": 137,
+    "last_started_at": "2026-10-28T11:19:04+00:00",
+    "created_at": "2026-10-28T11:18:48+00:00"
+  }
+]
