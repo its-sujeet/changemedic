@@ -1,6 +1,6 @@
 # Status / resume note
 
-Last updated: 2026-10-28 16:45 IST
+Last updated: 2026-10-28 16:47 IST
 
 ## Where the project is
 
@@ -12,7 +12,7 @@ assumed.
 
 | Check | Result |
 |---|---|
-| `pytest services` | 17 passed |
+| `pytest services` | 24 passed |
 | `ruff check .` | clean |
 | `helm lint` both charts | pass |
 | `helm template` for S1–S5 overlays | pass |
@@ -49,15 +49,19 @@ Git: commit `b229eba` on `main`, pushed to `https://github.com/its-sujeet/change
 
 ## Next step: P2 — collectors + capsule
 
+**Done:** `collectors/capsule.py` — append-only writer, `seal()`/`verify()` over
+`manifest.sha256`, credential redaction, `build_capsule()` skeleton.
+24 tests passing.
+
+**Remaining:**
+
 1. `services/changemedic-api/changemedic/collectors/`
    - `k8s.py`: pods (current + `--previous` logs), events, replicasets,
      deployment, configmaps, env with redaction
    - `helm.py`: `helm history -o json`, `helm get values -o json`
    - `prometheus.py`: `query_range` for error rate, p95, restarts, memory
-2. `capsule.py`: write `data/capsules/<id>/` per `docs/capsule-schema.md`,
-   generate `manifest.sha256`.
-3. Wire stages 2 and 5 into the pipeline; update `stage_events`.
-4. Tests: fixture-driven collector tests with recorded k8s JSON payloads.
+2. Wire stages 2 and 5 into the pipeline; update `stage_events`.
+3. Tests: fixture-driven collector tests with recorded k8s JSON payloads.
 
 ## Environment notes
 
