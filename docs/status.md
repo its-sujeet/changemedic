@@ -12,7 +12,7 @@ assumed.
 
 | Check | Result |
 |---|---|
-| `pytest services` | 24 passed |
+| `pytest services` | 33 passed |
 | `ruff check .` | clean |
 | `helm lint` both charts | pass |
 | `helm template` for S1–S5 overlays | pass |
