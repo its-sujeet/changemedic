@@ -65,7 +65,7 @@ class Capsule:
     """Writer/reader for one incident directory."""
 
     def __init__(self, incident_id: str, root: Path | None = None) -> None:
-        base = root if root is not None else get_settings().capsule_dir
+        base = Path(root) if root is not None else get_settings().capsule_dir
         self.incident_id = incident_id
         self.root = (base / incident_id).resolve()
         self.root.mkdir(parents=True, exist_ok=True)

@@ -51,7 +51,8 @@ Git: commit `b229eba` on `main`, pushed to `https://github.com/its-sujeet/change
 
 **Done:** `collectors/capsule.py` — append-only writer, `seal()`/`verify()` over
 `manifest.sha256`, credential redaction, `build_capsule()` skeleton.
-24 tests passing.
+`policies.py` — autonomy ladder (observe/assist/auto) with explained decisions.
+33 tests passing.
 
 **Remaining:**
 
