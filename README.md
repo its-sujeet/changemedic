@@ -49,9 +49,14 @@ manual and slow. ChangeMedic automates that path and, critically, produces
 Then break it:
 
 ```bash
-helm upgrade payments-api deploy/charts/payments-api -n demo \
-  -f deploy/scenarios/s3-oom.yaml
+./scripts/break.sh s3-oom           # applies scenario + stop-the-world rollout
+./scripts/heal.sh                   # helm rollback (the manual equivalent of the fix)
+python e2e/replay.py --base-url http://localhost:8001 --amount 5000   # same test, before/after
 ```
+
+`scripts/break.sh` applies `deploy/scenarios/<id>.yaml` together with
+`_downtime.yaml` so the fault is user-visible instead of hidden behind one
+healthy replica.
 
 ## Any-cluster install
 
