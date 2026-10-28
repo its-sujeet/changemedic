@@ -12,7 +12,7 @@ assumed.
 
 | Check | Result |
 |---|---|
-| `pytest services` | 39 passed |
+| `pytest services` | 45 passed |
 | `ruff check .` | clean |
 | `helm lint` both charts | pass |
 | `helm template` for S1–S5 overlays | pass |
@@ -47,7 +47,7 @@ Git: commit `b229eba` on `main`, pushed to `https://github.com/its-sujeet/change
    5125 (pass); buggy 100x fee → 17500 (500). This pairing is deliberate — do
    not change one without the other.
 
-## Next step: P2 — collectors + capsule
+## Next step: P3 — correlate against live revisions
 
 **Done:**
 - `collectors/capsule.py` — append-only writer, `seal()`/`verify()`, redaction
@@ -57,7 +57,10 @@ Git: commit `b229eba` on `main`, pushed to `https://github.com/its-sujeet/change
   S3 incident: `OK inc-oom-demo: 7 files verified`, `terminated_reasons: [OOMKilled]`,
   `waiting_reasons: [CrashLoopBackOff]`, 11 warning events, `DB_URL` redacted.
 - `e2e/fixtures/inc-oom-demo/` — that capsule, kept for offline P3 development.
-39 tests passing.
+
+**Also done (P3 start):** `correlate/engine.py` — 5 fault-class rules, each
+hypothesis carrying capsule evidence refs. Against the real S3 capsule it ranks
+`oom_killed 0.86` first. 45 tests passing.
 
 **Remaining:**
 
