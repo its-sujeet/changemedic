@@ -1,0 +1,84 @@
+from __future__ import annotations
+
+
+def test_healthz(client):
+    r = client.get("/healthz")
+    assert r.status_code == 200
+    assert r.json()["status"] == "ok"
+    assert r.json()["mode"] == "assist"
+
+
+def test_deploy_webhook_creates_ledger_rows(client):
+    for rev, tag in ((7, "1.0.0"), (8, "1.1.0")):
+        r = client.post(
+            "/webhooks/deploy",
+            json={
+                "service": "payments-api",
+                "namespace": "demo",
+                "image": f"ghcr.io/acme/payments:{tag}",
+                "helm_revision": rev,
+                "commit_sha": f"c{rev}",
+            },
+        )
+        assert r.status_code == 201, r.text
+    body = r.json()
+    assert body["helm_revision"] == 8
+    assert body["is_last_good"] is False
+
+
+def test_alertmanager_creates_and_dedupes_incident(client):
+    payload = {
+        "version": "4",
+        "status": "firing",
+        "alerts": [
+            {
+                "status": "firing",
+                "labels": {
+                    "alertname": "PaymentsApiDown",
+                    "severity": "critical",
+                    "service": "payments-api",
+                    "namespace": "demo",
+                },
+                "annotations": {"summary": "payments-api has no ready replicas"},
+                "fingerprint": "abc123",
+            }
+        ],
+    }
+    first = client.post("/webhooks/alertmanager", json=payload).json()
+    assert len(first["created"]) == 1
+
+    second = client.post("/webhooks/alertmanager", json=payload).json()
+    assert second["created"] == []
+    assert second["deduped"] == first["created"]
+
+    incident_id = first["created"][0]
+    detail = client.get(f"/incidents/{incident_id}").json()
+    assert detail["status"] == "open"
+    assert detail["alert_name"] == "PaymentsApiDown"
+    assert len(detail["stages"]) == 8
+    assert detail["stages"][0]["status"] == "done"
+    assert detail["stages"][1]["status"] == "pending"
+
+
+def test_resolved_alerts_are_ignored(client):
+    payload = {
+        "status": "resolved",
+        "alerts": [{"status": "resolved", "labels": {"alertname": "X"}, "fingerprint": "z"}],
+    }
+    assert client.post("/webhooks/alertmanager", json=payload).json()["created"] == []
+
+
+def test_manual_incident_and_404s(client):
+    r = client.post("/incidents", json={"title": "manual check"})
+    assert r.status_code == 201
+    incident_id = r.json()["id"]
+    assert client.get(f"/incidents/{incident_id}").status_code == 200
+    assert client.get("/incidents/inc-nope").status_code == 404
+    assert client.get(f"/incidents/{incident_id}/capsule").status_code == 404
+
+
+def test_reproduce_is_phase_gated(client):
+    incident_id = client.post("/incidents", json={}).json()["id"]
+    r = client.post(f"/incidents/{incident_id}/reproduce")
+    assert r.status_code == 501
+    assert "P4" in r.json()["detail"]

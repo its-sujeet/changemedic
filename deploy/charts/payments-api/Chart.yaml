@@ -1,0 +1,12 @@
+apiVersion: v2
+name: payments-api
+description: Demo workload used as the incident subject for ChangeMedic
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
+keywords:
+  - demo
+  - fastapi
+  - changemedic
+maintainers:
+  - name: its-sujeet

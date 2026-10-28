@@ -1,0 +1,15 @@
+ChangeMedic is installed in namespace {{ .Release.Namespace }} (mode: {{ .Values.mode }}).
+
+Local access:
+
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "changemedic.fullname" . }} 8080:{{ .Values.service.port }}
+  open http://localhost:8080/docs
+
+Send a deployment event (what CI does):
+
+  curl -X POST localhost:8080/webhooks/deploy -H 'content-type: application/json' \
+    -d '{"image":"ghcr.io/its-sujeet/changemedic-payments-api:1.0.0","helm_revision":1,"commit_sha":"abc1234"}'
+
+Policies in effect:
+
+{{ toYaml .Values.policies | indent 2 }}

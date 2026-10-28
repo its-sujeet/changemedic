@@ -1,0 +1,11 @@
+# S3 — OOMKilled
+# 32Mi is below the CPython interpreter's floor, so the container is killed
+# during import/startup and loops. Requests must stay <= limits.
+# Fault class: oom_killed. Fix: patch_resources (approve, max_memory 512Mi).
+resources:
+  requests:
+    cpu: 50m
+    memory: 16Mi
+  limits:
+    cpu: 500m
+    memory: 32Mi

@@ -1,0 +1,61 @@
+"""Runtime configuration. Everything is environment-driven so the same image
+runs on Minikube, EKS, or any kubeconfig cluster."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="CM_", env_file=".env", extra="ignore")
+
+    app_name: str = "changemedic"
+    version: str = "0.1.0"
+
+    # observe: evidence only | assist: reproduce + propose, human approves | auto: policy decides
+    mode: Literal["observe", "assist", "auto"] = "assist"
+
+    watched_service: str = "payments-api"
+    watched_namespace: str = "demo"
+
+    # Namespaces ChangeMedic is allowed to remediate (comma separated).
+    guard_allowed_namespaces: str = "demo"
+    repro_namespace_prefix: str = "cm-repro-"
+    repro_ttl_minutes: int = 30
+    max_concurrent_remediations: int = 1
+
+    data_dir: Path = Path("data")
+    database_url: str = ""
+    storage_backend: Literal["fs", "s3"] = "fs"
+    storage_bucket: str = ""
+    storage_class: str = ""
+
+    prometheus_url: str = "http://prometheus-operated.monitoring.svc:9090"
+    external_url: str = "http://localhost:8080"
+
+    policies_path: Path = Path("/etc/changemedic/policies.yaml")
+    repro_image: str = "ghcr.io/its-sujeet/changemedic-payments-api:1.0.0"
+    chart_ref: str = "deploy/charts/payments-api"
+
+    @property
+    def allowed_namespaces(self) -> list[str]:
+        return [n.strip() for n in self.guard_allowed_namespaces.split(",") if n.strip()]
+
+    @property
+    def db_url(self) -> str:
+        if self.database_url:
+            return self.database_url
+        return f"sqlite:///{(self.data_dir / 'changemedic.db').as_posix()}"
+
+    @property
+    def capsule_dir(self) -> Path:
+        return self.data_dir / "capsules"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

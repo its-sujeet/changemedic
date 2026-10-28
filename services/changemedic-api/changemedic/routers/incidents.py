@@ -1,0 +1,111 @@
+"""Incident API: list, inspect, timeline, and the (phase-gated) actions."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..config import get_settings
+from ..db import get_db
+from ..incidents import create_incident
+from ..ledger import last_good_deployment, latest_deployment
+from ..models import Incident, StageEvent
+from ..schemas import DeploymentOut, IncidentCreate, IncidentDetail, IncidentOut, StageOut
+
+router = APIRouter(prefix="/incidents", tags=["incidents"])
+
+
+def _get(db: Session, incident_id: str) -> Incident:
+    incident = db.get(Incident, incident_id)
+    if incident is None:
+        raise HTTPException(status_code=404, detail="incident not found")
+    return incident
+
+
+@router.get("", response_model=list[IncidentOut])
+def list_incidents(
+    db: Session = Depends(get_db),
+    limit: int = Query(default=50, ge=1, le=500),
+    status_filter: str | None = Query(default=None, alias="status"),
+) -> list[Incident]:
+    stmt = select(Incident).order_by(Incident.created_at.desc()).limit(limit)
+    if status_filter:
+        stmt = stmt.where(Incident.status == status_filter)
+    return list(db.scalars(stmt))
+
+
+@router.post("", response_model=IncidentOut, status_code=201)
+def create(payload: IncidentCreate, db: Session = Depends(get_db)) -> Incident:
+    settings = get_settings()
+    return create_incident(
+        db,
+        service=payload.service or settings.watched_service,
+        namespace=payload.namespace or settings.watched_namespace,
+        title=payload.title or "Manual investigation",
+        severity=payload.severity,
+        trigger_source=payload.trigger_source,
+    )
+
+
+@router.get("/{incident_id}", response_model=IncidentDetail)
+def detail(incident_id: str, db: Session = Depends(get_db)) -> IncidentDetail:
+    incident = _get(db, incident_id)
+    stages = list(
+        db.scalars(
+            select(StageEvent)
+            .where(StageEvent.incident_id == incident.id)
+            .order_by(StageEvent.stage)
+        )
+    )
+    last_good = last_good_deployment(db, incident.service, incident.namespace)
+    current = latest_deployment(db, incident.service, incident.namespace)
+    capsule = None
+    if incident.capsule_path:
+        capsule_file = Path(incident.capsule_path) / "capsule.json"
+        if capsule_file.exists():
+            capsule = json.loads(capsule_file.read_text())
+
+    base = IncidentOut.model_validate(incident)
+    return IncidentDetail(
+        **base.model_dump(),
+        stages=[StageOut.model_validate(s) for s in stages],
+        last_good=DeploymentOut.model_validate(last_good) if last_good else None,
+        current=DeploymentOut.model_validate(current) if current else None,
+        capsule=capsule,
+    )
+
+
+@router.get("/{incident_id}/timeline", response_model=list[StageOut])
+def timeline(incident_id: str, db: Session = Depends(get_db)) -> list[StageEvent]:
+    incident = _get(db, incident_id)
+    return list(
+        db.scalars(
+            select(StageEvent)
+            .where(StageEvent.incident_id == incident.id)
+            .order_by(StageEvent.stage)
+        )
+    )
+
+
+@router.get("/{incident_id}/capsule")
+def capsule(incident_id: str, db: Session = Depends(get_db)) -> dict:
+    incident = _get(db, incident_id)
+    if not incident.capsule_path:
+        raise HTTPException(status_code=404, detail="capsule not built yet")
+    path = Path(incident.capsule_path) / "capsule.json"
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="capsule file missing")
+    return json.loads(path.read_text())
+
+
+@router.post("/{incident_id}/reproduce", status_code=501)
+def reproduce(incident_id: str, db: Session = Depends(get_db)) -> dict:
+    _get(db, incident_id)
+    raise HTTPException(
+        status_code=501,
+        detail="reproduction runner is implemented in phase P4 (see docs/architecture.md)",
+    )

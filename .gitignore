@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+htmlcov/
+.coverage
+
+# Runtime data (capsules, sqlite)
+data/
+*.db
+*.sqlite3
+
+# Local env
+.env
+.env.*
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+
+# Helm
+deploy/**/charts/*.tgz
+deploy/**/Chart.lock
+
+# Build
+dist/
+build/

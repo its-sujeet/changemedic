@@ -1,0 +1,8 @@
+# S4 — Readiness never passes
+# The probe points at a path that returns 404, so the pod stays Running but
+# never becomes Ready; the Service has zero endpoints and callers see 503.
+# Fault class: readiness_failure. Fix: rollback_release (approve).
+probes:
+  readiness:
+    path: /readyz-missing
+    failureThreshold: 2

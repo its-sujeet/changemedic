@@ -1,0 +1,110 @@
+# Architecture
+
+## 1. The claim
+
+Existing monitoring answers *"is it broken?"*. ChangeMedic answers
+*"what changed, can I prove it, and does the fix work?"* — and it produces an
+artifact (the **Incident Capsule**) that another engineer can verify without
+trusting the tool.
+
+Three properties make that defensible:
+
+1. **Provenance** — every conclusion points at an evidence file and a line.
+2. **Reproduction** — the failure is re-created in a disposable namespace, so
+   the diagnosis is not a guess.
+3. **Verification** — the fix is accepted only if the *same* replay that failed
+   now passes, and only if the regression suite still passes.
+
+## 2. Components
+
+| Component | Responsibility | Code |
+|---|---|---|
+| Ingest | Deployment webhook (CI) and Alertmanager webhook | `changemedic/routers/webhooks.py` |
+| Deployment ledger | "What was the last known-good revision?" | `changemedic/ledger.py` |
+| Collectors | Logs (`--previous` and current), events, rollout/Helm history, rendered manifests, config/env/resource hashes, Prometheus windows | `changemedic/collectors/` *(P2)* |
+| Correlator | Diffs current vs last-good, scores fault classes, emits hypotheses with evidence refs | `changemedic/correlate/` *(P3)* |
+| Capsule store | Writes `data/capsules/<id>/` + `manifest.sha256` | `changemedic/capsule.py` *(P2)* |
+| Repro runner | Creates `cm-repro-<id>`, installs the failing revision, replays traffic, asserts failure, cleans up | `changemedic/repro/` *(P4)* |
+| Remediation | Policy-selected actions, approval, auto-revert on failed verification | `changemedic/remediate/` *(P5)* |
+| Reporter | Markdown/HTML/JSON report | `changemedic/report/` *(P3)* |
+
+## 3. Pipeline
+
+```
+trigger ─► collect ─► correlate ─► hypothesize ─► capsule ─► reproduce ─► remediate+verify ─► report
+   <1s      5-15s        <1s           <1s          <1s       60-180s          60-120s          <1s
+```
+
+Stages are rows in `stage_events`, so progress survives a restart and the UI can
+show exactly where an incident is stuck. Stage names are fixed:
+
+`trigger, collect, correlate, hypothesize, capsule, reproduce, remediate_verify, report`
+
+### Why the ledger matters
+
+`deployments` stores every CI-reported deploy with image digest, chart version,
+values hash and commit. On ingest, the superseded deployment is marked
+`is_last_good=true` (it survived until it was replaced). The correlator then
+diffs *current* against *last-good* — which is what turns a 40-line log into
+"memory limit went 256Mi → 32Mi, four minutes before the first OOMKilled".
+
+## 4. Fault classes and evidence signatures
+
+| Fault class | Primary evidence | Detected by |
+|---|---|---|
+| `image_pull` | pod condition `ImagePullBackOff`, event `Failed to pull image` | k8s state |
+| `crash_loop` | container state `CrashLoopBackOff`, `lastState.terminated.exitCode` | k8s state |
+| `oom_killed` | `lastState.terminated.reason=OOMKilled`, RSS metric | k8s state + metrics |
+| `readiness_failure` | 0 ready endpoints, probe 404/503 in logs | k8s state |
+| `code_regression` | 5xx rate up, pods Ready, no config change | **traffic replay** |
+
+`code_regression` is the case that justifies the project: the cluster is
+healthy, so state-based diagnosis finds nothing.
+
+## 5. Isolation model
+
+Reproduction runs in a **namespace on the same cluster**, not a second cluster:
+
+- `ResourceQuota` (cpu 1, memory 1Gi, 10 pods) and `LimitRange`
+- default-deny `NetworkPolicy`, egress allowed only to DNS
+- label `changemedic.io/repro: "<incident-id>"`, TTL janitor deletes after
+  `CM_REPRO_TTL_MINUTES`
+- the runner refuses any namespace lacking the configured prefix *and* the label
+
+This is portable (works on EKS, k3s, Minikube) and needs no cluster-admin beyond
+namespace create/delete. Tradeoff: a node-level fault (disk full, kubelet
+failure) could escape the blast radius. Out of scope; documented.
+
+## 6. Portability contract
+
+| Concern | Decision |
+|---|---|
+| Entry point | `scripts/install.sh [--kubeconfig PATH] [--storage-class NAME]` |
+| Images | GHCR by tag/digest; `imagePullSecrets` supported for private packages |
+| Storage | `ReadWriteOnce` PVC (`/data`), `CM_STORAGE_CLASS` per cluster; `s3` backend is an adapter stub |
+| Networking | `ClusterIP` only; `kubectl port-forward` for access; no ingress required |
+| Auth | in-cluster ServiceAccount via `docker-entrypoint.sh`-generated kubeconfig |
+| State | SQLite on the PVC; `CM_DATABASE_URL` switches to Postgres |
+| Scaling | 1 replica by design (`Recreate` strategy); the job queue is in-process |
+
+## 7. Security posture (stated, not implied)
+
+- RBAC is namespace-scoped for the watched workload; the repro ClusterRole is
+  broad but guarded in code by prefix + label.
+- Capsules store hashes and key names for secrets, never values.
+- Remediation is restricted to `guard.allowedNamespaces`.
+- `mode=observe` gives a read-only deployment for evaluation runs.
+
+## 8. Roadmap state
+
+| Phase | State |
+|---|---|
+| P0 skeleton | **done** — app, charts, scripts, API, ledger |
+| P1 ledger + webhooks | **done** for deploy/alert ingest |
+| P2 collectors + capsule | next |
+| P3 correlator + report | |
+| P4 reproduction | |
+| P5 remediation + verification | |
+| P6 CI gate | workflow exists; gate job pending |
+| P7 UI + Grafana | |
+| P8 evaluation | |

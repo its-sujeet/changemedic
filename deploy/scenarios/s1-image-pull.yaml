@@ -1,0 +1,6 @@
+# S1 — ImagePullBackOff
+# The tag does not exist in the registry; pods never start.
+# Fault class: image_pull. Fix: revert_image (auto).
+image:
+  tag: "1.1.0-does-not-exist"
+  pullPolicy: Always

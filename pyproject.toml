@@ -1,0 +1,23 @@
+[project]
+name = "changemedic"
+version = "0.1.0"
+description = "Deployment-aware incident investigation and recovery for Kubernetes"
+requires-python = ">=3.11"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["services/changemedic-api", "services/demo-payments-api"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["services"]
+addopts = "-q"
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.ruff.lint.per-file-ignores]
+# FastAPI dependency injection uses Depends() in argument defaults by design.
+"services/changemedic-api/changemedic/routers/*.py" = ["B008"]

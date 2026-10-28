@@ -1,0 +1,8 @@
+# S5 — Code regression (the flagship scenario)
+# The image is a real prior build with a fee bug (100x). Pods are Running and
+# Ready, the service has endpoints, and the cluster looks healthy — only
+# replaying traffic exposes 500s on /charge. This is the case monitoring alone
+# cannot explain.
+# Fault class: code_regression. Fix: rollback_release (approve).
+image:
+  tag: "1.1.0"

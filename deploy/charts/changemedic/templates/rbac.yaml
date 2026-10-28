@@ -1,0 +1,90 @@
+{{- if .Values.rbac.create }}
+# Read/inspect the watched workload, and patch it during a remediation.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "changemedic.fullname" . }}-operator
+  namespace: {{ include "changemedic.watchedNamespace" . }}
+  labels:
+    {{- include "changemedic.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "events", "services", "configmaps", "secrets", "endpoints"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets", "statefulsets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["patch", "update"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "changemedic.fullname" . }}-operator
+  namespace: {{ include "changemedic.watchedNamespace" . }}
+  labels:
+    {{- include "changemedic.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "changemedic.fullname" . }}-operator
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "changemedic.serviceAccountName" . }}
+    namespace: {{ .Release.Namespace }}
+---
+# Repro namespaces are created at runtime, so a namespace-scoped Role cannot be
+# pre-bound. This ClusterRole is limited to the resources the runner needs and
+# the application refuses any namespace that does not carry the
+# changemedic.io/repro=true label and the configured prefix.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "changemedic.fullname" . }}-repro
+  labels:
+    {{- include "changemedic.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    verbs: ["get", "list", "watch", "create", "delete"]
+  - apiGroups: [""]
+    resources:
+      - pods
+      - pods/log
+      - events
+      - services
+      - configmaps
+      - secrets
+      - resourcequotas
+      - limitranges
+      - serviceaccounts
+    verbs: ["get", "list", "watch", "create", "delete", "patch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets"]
+    verbs: ["get", "list", "watch", "create", "delete", "patch"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["networkpolicies"]
+    verbs: ["get", "list", "watch", "create", "delete"]
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["get", "list", "watch", "create", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "changemedic.fullname" . }}-repro
+  labels:
+    {{- include "changemedic.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ include "changemedic.fullname" . }}-repro
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "changemedic.serviceAccountName" . }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}

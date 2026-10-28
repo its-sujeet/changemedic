@@ -1,0 +1,84 @@
+"""Deployment ledger.
+
+Rules:
+  * A newly reported deployment is a *candidate* (``status="deployed"``).
+  * The deployment it supersedes is assumed to have been healthy until now, so
+    it becomes ``status="healthy"`` and ``is_last_good=True``.
+  * A deployment reported with ``status="failed"`` never becomes last-good.
+  * ``last_good`` is used as the reproduction and rollback target.
+"""
+
+from __future__ import annotations
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .models import Deployment
+from .schemas import DeployEvent
+
+
+def parse_image(image: str) -> tuple[str, str, str]:
+    """Return (repository, tag, digest) from a docker reference."""
+    image = image.strip()
+    if "@" in image:
+        repo, digest = image.split("@", 1)
+        tag = repo.rsplit(":", 1)[1] if repo.count(":") == 1 else "digest"
+        return repo, tag, digest
+    # registry:port/repo has a colon that is not a tag separator
+    head, sep, tail = image.rpartition(":")
+    if sep and "/" not in tail:
+        return head, tail, ""
+    return image, "latest", ""
+
+
+def latest_deployment(db: Session, service: str, namespace: str) -> Deployment | None:
+    stmt = (
+        select(Deployment)
+        .where(Deployment.service == service, Deployment.namespace == namespace)
+        .order_by(Deployment.deployed_at.desc(), Deployment.id.desc())
+        .limit(1)
+    )
+    return db.scalars(stmt).first()
+
+
+def last_good_deployment(db: Session, service: str, namespace: str) -> Deployment | None:
+    stmt = (
+        select(Deployment)
+        .where(
+            Deployment.service == service,
+            Deployment.namespace == namespace,
+            Deployment.is_last_good.is_(True),
+        )
+        .order_by(Deployment.deployed_at.desc(), Deployment.id.desc())
+        .limit(1)
+    )
+    return db.scalars(stmt).first()
+
+
+def record_deployment(db: Session, event: DeployEvent) -> Deployment:
+    repo, tag, digest = parse_image(event.image)
+
+    previous = latest_deployment(db, event.service, event.namespace)
+    if previous is not None and previous.status in ("deployed", "candidate"):
+        previous.status = "healthy"
+        previous.is_last_good = True
+        db.add(previous)
+
+    deployment = Deployment(
+        service=event.service,
+        namespace=event.namespace,
+        environment=event.environment,
+        helm_revision=event.helm_revision,
+        chart_version=event.chart_version,
+        image_repo=repo,
+        image_tag=tag,
+        image_digest=digest,
+        values_hash=event.values_hash,
+        commit_sha=event.commit_sha,
+        deployed_by=event.deployed_by,
+        status="failed" if event.status == "failed" else "deployed",
+    )
+    db.add(deployment)
+    db.commit()
+    db.refresh(deployment)
+    return deployment

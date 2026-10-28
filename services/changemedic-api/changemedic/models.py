@@ -1,0 +1,98 @@
+"""Persistent model.
+
+The *deployment ledger* is the spine of the whole system: every investigation
+answers "what changed?" by diffing the current deployment against the last
+deployment that was known to be healthy.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from .db import Base
+
+
+def utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+class Deployment(Base):
+    __tablename__ = "deployments"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    service: Mapped[str] = mapped_column(String(128), index=True)
+    namespace: Mapped[str] = mapped_column(String(128), default="demo")
+    environment: Mapped[str] = mapped_column(String(64), default="staging")
+
+    helm_revision: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    chart_version: Mapped[str] = mapped_column(String(64), default="")
+    image_repo: Mapped[str] = mapped_column(String(512), default="")
+    image_tag: Mapped[str] = mapped_column(String(128), default="")
+    image_digest: Mapped[str] = mapped_column(String(128), default="")
+    values_hash: Mapped[str] = mapped_column(String(128), default="")
+    commit_sha: Mapped[str] = mapped_column(String(64), default="")
+    deployed_by: Mapped[str] = mapped_column(String(128), default="")
+
+    # deployed -> healthy (survived) | failed (rollout never completed)
+    status: Mapped[str] = mapped_column(String(32), default="deployed")
+    is_last_good: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+
+    deployed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Incident(Base):
+    __tablename__ = "incidents"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    service: Mapped[str] = mapped_column(String(128), index=True)
+    namespace: Mapped[str] = mapped_column(String(128), default="demo")
+    severity: Mapped[str] = mapped_column(String(32), default="warning")
+
+    # open | investigating | reproduced | awaiting_approval | verifying | resolved | failed
+    status: Mapped[str] = mapped_column(String(32), default="open", index=True)
+    title: Mapped[str] = mapped_column(String(512), default="")
+
+    fault_class: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+    trigger_source: Mapped[str] = mapped_column(String(32), default="manual")
+    alert_name: Mapped[str] = mapped_column(String(128), default="")
+    alert_fingerprint: Mapped[str] = mapped_column(String(64), default="", index=True)
+
+    capsule_path: Mapped[str] = mapped_column(String(1024), default="")
+    report_path: Mapped[str] = mapped_column(String(1024), default="")
+    verified: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, index=True
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+
+    stages: Mapped[list[StageEvent]] = relationship(
+        back_populates="incident", cascade="all, delete-orphan", order_by="StageEvent.stage"
+    )
+
+
+class StageEvent(Base):
+    __tablename__ = "stage_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    incident_id: Mapped[str] = mapped_column(
+        ForeignKey("incidents.id", ondelete="CASCADE"), index=True
+    )
+    stage: Mapped[int] = mapped_column(Integer)
+    name: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(32), default="pending")
+    detail: Mapped[str] = mapped_column(Text, default="")
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    incident: Mapped[Incident] = relationship(back_populates="stages")

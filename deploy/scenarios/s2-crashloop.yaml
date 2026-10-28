@@ -1,0 +1,10 @@
+# S2 — CrashLoopBackOff
+# The entrypoint exits 1 immediately; restart backoff grows.
+# Fault class: crash_loop. Fix: rollback_release (approve).
+command:
+  - python
+  - -c
+  - |
+    import sys
+    print("fatal: configuration bootstrap failed", flush=True)
+    sys.exit(1)

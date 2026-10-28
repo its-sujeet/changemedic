@@ -1,0 +1,39 @@
+# Canonical policy document. The Helm chart renders the same structure from
+# values.yaml; this file is the reference used when running the API outside the
+# cluster (CM_POLICIES_PATH=deploy/policies.yaml).
+#
+# autonomy:
+#   auto    -> apply without asking (only where the action is provably safe)
+#   approve -> reproduce + propose, wait for a human
+#   (observe mode in CM_MODE disables every action regardless of this file)
+version: 1
+
+guardrails:
+  allowed_namespaces: ["demo"]
+  max_concurrent_remediations: 1
+  require_verification: true
+  auto_revert_on_failed_verification: true
+  dry_run: false
+
+policies:
+  - match: { fault_class: image_pull }
+    action: revert_image
+    autonomy: auto
+    description: The image reference is invalid; restoring the last-good digest is provably safe.
+
+  - match: { fault_class: crash_loop }
+    action: rollback_release
+    autonomy: approve
+
+  - match: { fault_class: oom_killed }
+    action: patch_resources
+    autonomy: approve
+    constraints: { max_memory: 512Mi, max_cpu: "1" }
+
+  - match: { fault_class: readiness_failure }
+    action: rollback_release
+    autonomy: approve
+
+  - match: { fault_class: code_regression }
+    action: rollback_release
+    autonomy: approve

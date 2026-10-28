@@ -1,0 +1,72 @@
+# Defaults describe a HEALTHY release. Fault scenarios live in deploy/scenarios/
+# and are applied as `-f` overlays so every incident starts from a recorded,
+# reproducible values set.
+
+replicaCount: 1
+
+image:
+  repository: ghcr.io/its-sujeet/changemedic-payments-api
+  tag: "1.0.0"
+  digest: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+# Overriding these is how S2 (crash loop) is injected.
+command: []
+args: []
+
+env:
+  DB_URL: "postgresql://demo:demo@postgres.demo.svc:5432/payments"
+  FEE_BPS: "250"
+  # S5 (code regression) trips this cap: correct fees stay under it, the
+  # buggy 100x fee does not.
+  MAX_TOTAL: "10000"
+  LOG_LEVEL: "INFO"
+
+extraEnv: []
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  # S3 (OOM) sets limits.memory to 32Mi, below the interpreter's floor.
+  limits:
+    cpu: 500m
+    memory: 256Mi
+
+probes:
+  liveness:
+    enabled: true
+    path: /healthz
+    initialDelaySeconds: 5
+    periodSeconds: 10
+    timeoutSeconds: 2
+    failureThreshold: 3
+  readiness:
+    enabled: true
+    # S4 points this at a path that does not exist.
+    path: /readyz
+    initialDelaySeconds: 2
+    periodSeconds: 5
+    timeoutSeconds: 2
+    failureThreshold: 2
+
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 8000
+
+podAnnotations: {}
+podLabels: {}
+
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: ["ALL"]
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

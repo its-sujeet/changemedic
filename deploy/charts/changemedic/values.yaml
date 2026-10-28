@@ -1,0 +1,92 @@
+replicaCount: 1
+
+image:
+  repository: ghcr.io/its-sujeet/changemedic-api
+  tag: "0.1.0"
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+# observe | assist | auto  (assist = reproduce + propose, human approves)
+mode: assist
+
+watched:
+  service: payments-api
+  namespace: demo
+
+guard:
+  allowedNamespaces:
+    - demo
+  maxConcurrentRemediations: 1
+
+repro:
+  namespacePrefix: cm-repro-
+  ttlMinutes: 30
+  # Image used when a scenario does not pin one.
+  image: ghcr.io/its-sujeet/changemedic-payments-api:1.0.0
+  chartRef: /charts/payments-api
+
+storage:
+  backend: fs          # fs | s3
+  size: 5Gi
+  storageClassName: ""
+  bucket: ""
+
+prometheus:
+  url: http://prometheus-operated.monitoring.svc:9090
+
+externalUrl: http://localhost:8080
+
+# Rendered verbatim into a ConfigMap; the API also ships this file as the
+# default so an out-of-cluster run behaves identically.
+policies:
+  version: 1
+  guardrails:
+    allowed_namespaces: ["demo"]
+    max_concurrent_remediations: 1
+    require_verification: true
+    auto_revert_on_failed_verification: true
+    dry_run: false
+  policies:
+    - match: { fault_class: image_pull }
+      action: revert_image
+      autonomy: auto
+      description: Image reference is invalid; reverting the digest is provably safe.
+    - match: { fault_class: crash_loop }
+      action: rollback_release
+      autonomy: approve
+    - match: { fault_class: oom_killed }
+      action: patch_resources
+      autonomy: approve
+      constraints: { max_memory: 512Mi, max_cpu: "1" }
+    - match: { fault_class: readiness_failure }
+      action: rollback_release
+      autonomy: approve
+    - match: { fault_class: code_regression }
+      action: rollback_release
+      autonomy: approve
+
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 8000
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: "1"
+    memory: 512Mi
+
+serviceAccount:
+  create: true
+  name: ""
+
+rbac:
+  create: true
+
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

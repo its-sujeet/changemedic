@@ -1,0 +1,10 @@
+payments-api {{ .Chart.AppVersion }} installed as release {{ .Release.Name }} in {{ .Release.Namespace }}.
+
+Smoke test:
+
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "payments-api.fullname" . }} 8001:{{ .Values.service.port }} &
+  curl -s localhost:8001/healthz
+
+Break it (ChangeMedic scenario overlays):
+
+  helm upgrade {{ .Release.Name }} deploy/charts/payments-api -n {{ .Release.Namespace }} -f deploy/scenarios/s3-oom.yaml
