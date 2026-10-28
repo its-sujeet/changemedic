@@ -24,7 +24,10 @@ assumed.
 | **S3 OOM** | `OOMKilled`, exit 137, CrashLoopBackOff |
 | **S4 readiness** | pod `Running` 0/1, EndpointSlice `ready=false`, service unreachable |
 | **S1 image pull** | `ImagePullBackOff`, `Failed to pull image ... 1.1.0-does-not-exist` |
-| **S2 crash loop** | pending final confirmation in the session log |
+| **S2 crash loop** | `CrashLoopBackOff`, restarts climbing (2 in 25s) |
+
+All five scenarios are now proven to fail in the intended way, and the demo
+workload was rolled back to a healthy revision afterwards (replay 0% errors).
 
 Git: commit `b229eba` on `main`, pushed to `https://github.com/its-sujeet/changemedic` (private).
 
