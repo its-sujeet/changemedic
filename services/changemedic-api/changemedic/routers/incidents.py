@@ -14,7 +14,12 @@ from ..db import get_db
 from ..incidents import create_incident
 from ..ledger import last_good_deployment, latest_deployment
 from ..models import Incident, StageEvent
-from ..pipeline import capsule_json, investigate_incident, reproduce_incident
+from ..pipeline import (
+    capsule_json,
+    investigate_incident,
+    remediate_incident,
+    reproduce_incident,
+)
 from ..reproduce import reproduction_namespace
 from ..schemas import DeploymentOut, IncidentCreate, IncidentDetail, IncidentOut, StageOut
 
@@ -104,6 +109,37 @@ def capsule(incident_id: str, db: Session = Depends(get_db)) -> dict:
     if not path.exists():
         raise HTTPException(status_code=404, detail="capsule file missing")
     return json.loads(path.read_text())
+
+
+@router.post("/{incident_id}/remediate", status_code=202)
+def remediate_now(
+    incident_id: str,
+    background: BackgroundTasks,
+    db: Session = Depends(get_db),
+) -> dict:
+    """Plan from policy and act if the policy allows it without a human."""
+    incident = _get(db, incident_id)
+    if not incident.fault_class:
+        raise HTTPException(status_code=409, detail="incident has no fault class yet")
+    background.add_task(remediate_incident, incident.id)
+    return {"incident_id": incident.id, "status": "remediation_queued"}
+
+
+@router.post("/{incident_id}/apply", status_code=202)
+def apply_proposal(
+    incident_id: str,
+    background: BackgroundTasks,
+    db: Session = Depends(get_db),
+) -> dict:
+    """A human approved the proposal recorded by stage 7."""
+    incident = _get(db, incident_id)
+    if incident.status not in ("awaiting_approval", "verification_failed", "reproduced"):
+        raise HTTPException(
+            status_code=409,
+            detail=f"nothing to approve in status '{incident.status}'",
+        )
+    background.add_task(remediate_incident, incident.id, approved=True)
+    return {"incident_id": incident.id, "status": "remediation_queued", "approved": True}
 
 
 @router.post("/{incident_id}/investigate", status_code=202)

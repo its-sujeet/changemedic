@@ -91,10 +91,11 @@ def record_deployment(db: Session, event: DeployEvent) -> Deployment:
 
 def deployment_values(deployment: Deployment | None) -> dict[str, Any]:
     """Rendered values captured for a deployment (empty when unknown)."""
-    if deployment is None or not deployment.values_json:
+    raw = getattr(deployment, "values_json", "") if deployment is not None else ""
+    if not raw:
         return {}
     try:
-        parsed = json.loads(deployment.values_json)
+        parsed = json.loads(raw)
     except json.JSONDecodeError:
         return {}
     return parsed if isinstance(parsed, dict) else {}

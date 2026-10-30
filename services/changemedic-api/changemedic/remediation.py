@@ -1,0 +1,468 @@
+"""Stages 7 and 8: act on the hypothesis, then prove the action worked.
+
+Two rules shape this module:
+
+  * The policy engine decides *whether* we may act (``policies.decide``); this
+    module only knows *how* to carry the action out. Keeping them apart is what
+    makes "we rolled back at 02:14" auditable against a policy file.
+  * An action is not a fix until stage 8 observes the fault gone. Anything else
+    is a status update, so ``verified`` stays false until then.
+
+Executable actions (the ones named in ``deploy/policies.yaml``):
+
+  rollback_release  re-apply the last-good manifest, or ``helm rollback`` when a
+                    helm binary and a release are both available
+  revert_image      same manifest apply, restricted to the container image
+  patch_resources   raise the container's resource limits back to last-good
+
+Every action is recorded in the deployment ledger afterwards, so the next
+incident diffs against what is actually running.
+"""
+
+from __future__ import annotations
+
+import logging
+import shutil
+import subprocess
+import time
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Any, Protocol
+
+from .config import Settings, get_settings
+from .ledger import deployment_values, record_deployment
+from .reproduce import observed_fault_class
+from .schemas import DeployEvent
+
+log = logging.getLogger("changemedic.remediation")
+
+SUPPORTED_ACTIONS = ("rollback_release", "revert_image", "patch_resources")
+
+
+class RemediationBlocked(RuntimeError):
+    def __init__(self, reasons: list[str]) -> None:
+        self.reasons = reasons
+        super().__init__("; ".join(reasons))
+
+
+@dataclass(frozen=True)
+class RemediationPlan:
+    incident_id: str
+    action: str
+    namespace: str
+    service: str
+    release: str
+    target_revision: int | None
+    target_image: str
+    manifest: str
+    reason: str
+    # For patch_resources: the values to restore, e.g. {"memory": "256Mi"}.
+    resource_limits: dict[str, str] = field(default_factory=dict)
+    # The restored values document, so the next change set has a real baseline
+    # instead of diffing against an empty document.
+    values: dict[str, Any] = field(default_factory=dict)
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "action": self.action,
+            "namespace": self.namespace,
+            "service": self.service,
+            "release": self.release,
+            "target_revision": self.target_revision,
+            "target_image": self.target_image,
+            "resource_limits": self.resource_limits,
+            "reason": self.reason,
+        }
+
+
+@dataclass
+class ActionResult:
+    status: str  # applied | skipped | error
+    action: str
+    detail: str = ""
+    method: str = ""
+    applied_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    evidence: dict[str, Any] = field(default_factory=dict)
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "status": self.status,
+            "action": self.action,
+            "detail": self.detail,
+            "method": self.method,
+            "applied_at": self.applied_at.isoformat(timespec="seconds"),
+            "evidence": self.evidence,
+        }
+
+
+@dataclass
+class VerificationResult:
+    verified: bool
+    detail: str
+    observed_fault_class: str | None = None
+    replay: dict[str, Any] | None = None
+    at: datetime = field(default_factory=lambda: datetime.now(UTC))
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "verified": self.verified,
+            "detail": self.detail,
+            "observed_fault_class": self.observed_fault_class,
+            "replay": self.replay,
+            "checked_at": self.at.isoformat(timespec="seconds"),
+        }
+
+
+class ActionExecutor(Protocol):
+    def apply(self, plan: RemediationPlan) -> ActionResult: ...
+
+    def verify(self, plan: RemediationPlan, *, expected_healthy: bool = True) -> VerificationResult: ...
+
+
+# -- planning -----------------------------------------------------------------
+
+
+def _image_of(values: dict[str, Any], fallback: str) -> str:
+    image = values.get("image") or {}
+    if isinstance(image, dict) and image.get("repository"):
+        tag = image.get("tag") or ""
+        return f"{image['repository']}:{tag}" if tag else str(image["repository"])
+    return fallback
+
+
+def plan_remediation(
+    *,
+    incident: Any,
+    decision: Any,
+    policy: Any,
+    current: Any | None,
+    last_good: Any | None,
+    settings: Settings | None = None,
+) -> RemediationPlan:
+    """Turn a policy decision into a concrete, bounded action."""
+    settings = settings or get_settings()
+    reasons: list[str] = []
+
+    if not decision.allowed:
+        reasons.append(decision.reason)
+    if policy is None:
+        reasons.append("no policy matched this fault class")
+    elif policy.action not in SUPPORTED_ACTIONS:
+        reasons.append(f"action '{policy.action}' has no executor")
+    if last_good is None:
+        reasons.append("no last-good deployment to restore")
+    elif not getattr(last_good, "manifest_yaml", ""):
+        reasons.append("the last-good deployment has no captured manifest")
+    if current is None:
+        reasons.append("no current deployment recorded")
+
+    if reasons:
+        raise RemediationBlocked(reasons)
+
+    values = deployment_values(last_good)
+    limits = ((values.get("resources") or {}).get("limits") or {}) if values else {}
+
+    if policy.action == "patch_resources":
+        memory = str(limits.get("memory", ""))
+        if not memory:
+            raise RemediationBlocked(
+                ["last-good deployment has no memory limit to restore"]
+            )
+        constraint = (policy.constraints or {}).get("max_memory")
+        if constraint and not _memory_within(memory, str(constraint)):
+            raise RemediationBlocked(
+                [f"restoring {memory} would exceed the policy ceiling {constraint}"]
+            )
+
+    return RemediationPlan(
+        incident_id=incident.id,
+        action=policy.action,
+        namespace=current.namespace,
+        service=incident.service,
+        release=incident.service,
+        target_revision=getattr(last_good, "helm_revision", None),
+        target_image=_image_of(values, f"{last_good.image_repo}:{last_good.image_tag}"),
+        manifest=last_good.manifest_yaml,
+        reason=decision.reason,
+        resource_limits={"memory": str(limits["memory"])} if limits.get("memory") else {},
+        values=values,
+    )
+
+
+_MEMORY_UNITS = {"Ki": 1024, "Mi": 1024**2, "Gi": 1024**3, "K": 1000, "M": 1000**2, "G": 1000**3}
+
+
+def parse_quantity(value: str) -> int | None:
+    """Bytes for a k8s memory quantity ("256Mi", "1G", "512974592")."""
+    text = str(value).strip()
+    for suffix, factor in _MEMORY_UNITS.items():
+        if text.endswith(suffix):
+            try:
+                return int(float(text[: -len(suffix)]) * factor)
+            except ValueError:
+                return None
+    try:
+        return int(float(text))
+    except ValueError:
+        return None
+
+
+def _memory_within(value: str, ceiling: str) -> bool:
+    got, limit = parse_quantity(value), parse_quantity(ceiling)
+    return got is not None and limit is not None and got <= limit
+
+
+# -- live executor ------------------------------------------------------------
+
+
+def _clients():
+    from kubernetes import client, config
+
+    try:
+        config.load_incluster_config()
+    except Exception:  # noqa: BLE001 - not in a pod, fall back to a kubeconfig
+        config.load_kube_config()
+    return client.CoreV1Api(), client.AppsV1Api()
+
+
+class KubeExecutor:
+    """Applies remediation plans to the live cluster."""
+
+    def __init__(self, *, settings: Settings | None = None) -> None:
+        self.settings = settings or get_settings()
+        self._prefer_helm = shutil.which("helm") is not None
+
+    # -- apply ------------------------------------------------------------
+
+    def apply(self, plan: RemediationPlan) -> ActionResult:
+        try:
+            if plan.action not in SUPPORTED_ACTIONS:
+                return ActionResult("skipped", plan.action, "no executor for this action")
+            # Prefer Helm whenever it is present: these objects are Helm-managed,
+            # and a direct API write creates a field-manager entry that makes the
+            # next `helm upgrade` fail with a conflict. A rollback restores the
+            # last-good resources as a side effect, which is exactly what
+            # patch_resources promises.
+            if self._prefer_helm and self._helm_release_exists(plan):
+                return self._helm_rollback(plan)
+            if plan.action == "patch_resources":
+                return self._patch_resources(plan)
+            return self._apply_manifest(plan)
+        except Exception as exc:  # noqa: BLE001 - a failed action is an outcome
+            log.warning("remediation of %s failed: %s", plan.incident_id, exc)
+            return ActionResult(
+                "error", plan.action, f"{type(exc).__name__}: {exc}"
+            )
+
+    def _helm_release_exists(self, plan: RemediationPlan) -> bool:
+        if shutil.which("kubectl") is None:
+            return False
+        result = subprocess.run(
+            ["helm", "-n", plan.namespace, "status", plan.release, "-o", "json"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        return result.returncode == 0
+
+    def _helm_rollback(self, plan: RemediationPlan) -> ActionResult:
+        revision = plan.target_revision
+        if revision is None:
+            return self._apply_manifest(plan)
+        result = subprocess.run(
+            ["helm", "-n", plan.namespace, "rollback", plan.release, str(revision), "--wait"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=180,
+        )
+        if result.returncode != 0:
+            return ActionResult(
+                "error",
+                plan.action,
+                f"helm rollback failed: {result.stderr.strip()[:400]}",
+                method="helm",
+            )
+        return ActionResult(
+            "applied",
+            plan.action,
+            f"helm rollback {plan.release} -> revision {revision}",
+            method="helm",
+            evidence={"stdout": result.stdout.strip()[:400]},
+        )
+
+    def _apply_manifest(self, plan: RemediationPlan) -> ActionResult:
+
+        core, _apps = _clients()
+        docs = _rewrite_namespace_docs(plan.manifest, plan.namespace)
+        applied = _apply_documents(core, docs, plan.namespace)
+        return ActionResult(
+            "applied",
+            plan.action,
+            f"applied last-good manifest ({len(applied)} object(s)) to {plan.namespace}",
+            method="api-apply",
+            evidence={"applied": applied, "image": plan.target_image},
+        )
+
+    def _patch_resources(self, plan: RemediationPlan) -> ActionResult:
+
+        _core, apps = _clients()
+        deployment = apps.read_namespaced_deployment(plan.service, plan.namespace)
+        containers = deployment.spec.template.spec.containers
+        if not containers:
+            return ActionResult("error", plan.action, "deployment has no containers")
+        patch = {
+            "spec": {
+                "template": {
+                    "spec": {
+                        "containers": [
+                            {
+                                "name": containers[0].name,
+                                "resources": {
+                                    "limits": dict(plan.resource_limits),
+                                },
+                            }
+                        ]
+                    }
+                }
+            }
+        }
+        # Fallback path only (no helm binary, e.g. a slim in-cluster image).
+        # This write records this client as a field manager, so the next
+        # `helm upgrade` needs --force-conflicts; scripts/ci-deploy.sh passes it.
+        apps.patch_namespaced_deployment(plan.service, plan.namespace, patch)
+        return ActionResult(
+            "applied",
+            plan.action,
+            f"restored limits {plan.resource_limits} on {plan.service}",
+            method="patch",
+            evidence={"patch": patch},
+        )
+
+    # -- verify -----------------------------------------------------------
+
+    def verify(
+        self, plan: RemediationPlan, *, expected_healthy: bool = True, timeout: int = 180
+    ) -> VerificationResult:
+        from .collectors.k8s import deployment_state, event_digest, pod_inventory, summarise
+
+        core, apps = _clients()
+        deadline = time.time() + timeout
+        summary: dict[str, Any] = {}
+        deployment: list[dict[str, Any]] = []
+        streak = 0
+
+        while time.time() < deadline:
+            pods = core.list_namespaced_pod(
+                plan.namespace, label_selector=f"app.kubernetes.io/name={plan.service}"
+            ).items
+            events = core.list_namespaced_event(plan.namespace).items
+            summary = summarise(pod_inventory(pods), event_digest(events))
+            deployment = deployment_state(apps.list_namespaced_deployment(plan.namespace).items)
+            observed = observed_fault_class(summary, deployment)
+            if observed in (None, "healthy"):
+                streak += 1
+                if streak >= 2:
+                    return VerificationResult(
+                        verified=True,
+                        detail="pods Ready, no failure signature observed",
+                        observed_fault_class=observed,
+                    )
+            else:
+                # Old pods are still terminating during a rollout; keep waiting
+                # rather than calling the fix broken while it is still applying.
+                streak = 0
+            time.sleep(3)
+
+        observed = observed_fault_class(summary, deployment)
+        return VerificationResult(
+            verified=False,
+            detail=f"fault still observable after remediation: {observed}",
+            observed_fault_class=observed,
+        )
+
+
+def _rewrite_namespace_docs(manifest: str, namespace: str):
+    from .reproduce import _rewrite_namespace
+
+    return _rewrite_namespace(manifest, namespace)
+
+
+def _apply_documents(core, docs, namespace: str) -> list[str]:
+    from .reproduce import _apply
+
+    return _apply(core, docs, namespace)
+
+
+# -- ledger bookkeeping -------------------------------------------------------
+
+
+def record_action(
+    db: Any,
+    incident: Any,
+    plan: RemediationPlan,
+    result: ActionResult,
+    *,
+    failing: Any | None = None,
+) -> None:
+    """A remediation is a deployment: the ledger must say so.
+
+    The deployment being rolled back is marked ``failed`` afterwards, because
+    the generic "the previous release was healthy" rule would otherwise record a
+    known-broken revision as the thing to roll back to next time.
+    """
+    if result.status != "applied":
+        return
+    record_deployment(
+        db,
+        DeployEvent(
+            service=plan.service,
+            namespace=plan.namespace,
+            image=plan.target_image,
+            helm_revision=plan.target_revision,
+            commit_sha="",
+            values=plan.values or None,
+            manifest=plan.manifest,
+            deployed_by=f"changemedic/{result.method}",
+            status="deployed",
+        ),
+    )
+    if failing is not None:
+        failing.status = "failed"
+        failing.is_last_good = False
+        db.add(failing)
+        db.commit()
+
+
+def record_remediation(
+    capsule,
+    plan: RemediationPlan,
+    action: ActionResult | None = None,
+    verification: VerificationResult | None = None,
+) -> None:
+    """Persist proposal/action/verification and re-seal the capsule."""
+    import json
+
+    payload: dict[str, Any] = {"plan": plan.as_dict()}
+    if action is not None:
+        payload["action"] = action.as_dict()
+    if verification is not None:
+        payload["verification"] = verification.as_dict()
+    capsule.write_json("remediation.json", payload)
+
+    path = capsule.path("capsule.json")
+    document = json.loads(path.read_text())
+    document["verification"] = {
+        "verified": bool(verification.verified) if verification else False,
+        "status": (
+            "verified"
+            if verification and verification.verified
+            else "failed"
+            if verification
+            else "pending"
+        ),
+        "at": verification.at.isoformat(timespec="seconds") if verification else "",
+        "artifact": "remediation.json",
+    }
+    path.write_text(json.dumps(document, indent=2) + "\n")
+    capsule.seal()

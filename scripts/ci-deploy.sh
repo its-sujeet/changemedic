@@ -33,7 +33,10 @@ echo "==> helm upgrade --install $RELEASE -> $NAMESPACE"
 # --reset-values: a release must be fully described by the values passed here,
 # otherwise `helm upgrade` silently carries the previous (possibly broken)
 # values forward and the ledger records a config nobody chose.
-helm upgrade --install "$RELEASE" "$CHART" --namespace "$NAMESPACE" --reset-values "${VALUES[@]}"
+# --force-conflicts: a remediation performed through the API records this
+# client as a field owner; the next CI deploy must still be able to take over.
+helm upgrade --install "$RELEASE" "$CHART" --namespace "$NAMESPACE" \
+  --reset-values --force-conflicts "${VALUES[@]}"
 
 DEPLOY_NAME="$(helm list -n "$NAMESPACE" -o json | python3 -c '
 import json, sys

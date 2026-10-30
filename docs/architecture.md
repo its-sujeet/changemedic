@@ -26,8 +26,9 @@ Three properties make that defensible:
 | Pipeline | Runs stages 2-5 on incident creation and stage 6 on demand | `changemedic/pipeline.py` |
 | Reproduction | `cm-repro-<id>` namespace: quota, limit range, deny-ingress, TTL, manifest replay | `changemedic/reproduce.py` |
 | Replay | Shared `/charge` load generator used by reproduction and verification | `changemedic/replay.py` |
+| Remediation | Policy decision → bounded action (helm rollback / manifest apply / resource restore) → ledger row | `changemedic/remediation.py` |
 | Repro runner | Creates `cm-repro-<id>`, installs the failing revision, replays traffic, asserts failure, cleans up | `changemedic/repro/` *(P4)* |
-| Remediation | Policy-selected actions, approval, auto-revert on failed verification | `changemedic/remediate/` *(P5)* |
+| Remediation | Policy-selected actions, human approval, ledger bookkeeping | `changemedic/remediation.py` |
 | Reporter | Markdown/HTML/JSON report | `changemedic/report/` *(P3)* |
 
 ## 3. Pipeline
@@ -106,7 +107,7 @@ failure) could escape the blast radius. Out of scope; documented.
 | P2 collectors + capsule | **done** — pods, events, deployment state, redacted env, logs, sealed manifest |
 | P3 correlator + report | correlator + change set **done**; Markdown/HTML report generator pending |
 | P4 reproduction | **done** — isolated namespace, manifest replay, fault-signature assertion |
-| P5 remediation + verification | policy engine done; actions next |
+| P5 remediation + verification | **done** — policy → action → ledger → verification |
 | P6 CI gate | workflow exists; gate job pending |
 | P7 UI + Grafana | |
 | P8 evaluation | |

@@ -28,6 +28,7 @@ from .collectors.k8s import (
     pod_inventory,
     summarise,
 )
+from .config import get_settings
 from .correlate import Hypothesis, correlate
 from .db import SessionLocal
 from .incidents import set_stage
@@ -339,5 +340,129 @@ def reproduce_incident(incident_id: str, runner: Runner | None = None) -> None:
             log.warning("incident %s disappeared before reproduction", incident_id)
             return
         reproduce(db, incident, runner=runner)
+    finally:
+        db.close()
+
+
+_remediate_lock = threading.Lock()
+
+
+def remediate(
+    db: Session,
+    incident: Incident,
+    *,
+    executor: Any | None = None,
+    approved: bool = False,
+) -> Incident:
+    """Stages 7 and 8: act according to policy, then verify the action."""
+    from pathlib import Path as _Path
+
+    from .collectors.capsule import Capsule
+    from .policies import load_policies
+    from .remediation import (
+        KubeExecutor,
+        RemediationBlocked,
+        plan_remediation,
+        record_action,
+        record_remediation,
+    )
+
+    settings = get_settings()
+    policies = load_policies()
+    decision = policies.decide(incident.fault_class, settings.mode, incident.namespace)
+    policy = policies.for_fault(incident.fault_class or "")
+    current = latest_deployment(db, incident.service, incident.namespace)
+    last_good = last_good_deployment(db, incident.service, incident.namespace)
+
+    try:
+        plan = plan_remediation(
+            incident=incident,
+            decision=decision,
+            policy=policy,
+            current=current,
+            last_good=last_good,
+            settings=settings,
+        )
+    except RemediationBlocked as exc:
+        set_stage(db, incident, 7, "skipped", "; ".join(exc.reasons))
+        log.info("incident %s not remediated: %s", incident.id, exc)
+        return incident
+
+    capsule = (
+        Capsule(incident.id, root=_Path(incident.capsule_path).parent)
+        if incident.capsule_path
+        else None
+    )
+
+    if decision.requires_approval and not approved:
+        incident.status = "awaiting_approval"
+        set_stage(
+            db,
+            incident,
+            7,
+            "pending",
+            f"proposed {plan.action} ({plan.reason}); POST /incidents/{incident.id}/apply to run it",
+        )
+        if capsule:
+            record_remediation(capsule, plan)
+        db.commit()
+        return incident
+
+    if not _remediate_lock.acquire(blocking=False):
+        set_stage(db, incident, 7, "skipped", "another remediation is already running")
+        return incident
+
+    try:
+        set_stage(db, incident, 7, "running")
+        runner = executor or KubeExecutor(settings=settings)
+        action = runner.apply(plan)
+        record_action(db, incident, plan, action, failing=current)
+        set_stage(
+            db,
+            incident,
+            7,
+            "done" if action.status == "applied" else "failed",
+            f"{plan.action} via {action.method}: {action.detail}"[:500],
+        )
+        if action.status != "applied":
+            if capsule:
+                record_remediation(capsule, plan, action)
+            db.commit()
+            return incident
+
+        set_stage(db, incident, 8, "running")
+        verification = runner.verify(plan)
+        incident.verified = verification.verified
+        incident.status = "resolved" if verification.verified else "verification_failed"
+        set_stage(
+            db,
+            incident,
+            8,
+            "done" if verification.verified else "failed",
+            verification.detail[:500],
+        )
+        if capsule:
+            record_remediation(capsule, plan, action, verification)
+        db.commit()
+        log.info(
+            "incident %s remediation %s verified=%s",
+            incident.id,
+            plan.action,
+            verification.verified,
+        )
+        return incident
+    finally:
+        _remediate_lock.release()
+
+
+def remediate_incident(incident_id: str, *, approved: bool = False) -> None:
+    """Background entry point: owns its own session."""
+    db = SessionLocal()
+    try:
+        incident = db.get(Incident, incident_id)
+        if incident is None:
+            log.warning("incident %s disappeared before remediation", incident_id)
+            return
+        remediate(db, incident, approved=approved)
     finally:
         db.close()
