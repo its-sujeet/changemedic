@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, BackgroundTasks, Depends, status
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..db import get_db
 from ..incidents import create_incident, find_recent_by_fingerprint
 from ..ledger import record_deployment
+from ..pipeline import investigate_incident
 from ..schemas import AlertmanagerPayload, DeployEvent, DeploymentOut
 
 router = APIRouter(prefix="/webhooks", tags=["webhooks"])
@@ -32,7 +33,11 @@ def deploy(event: DeployEvent, db: Session = Depends(get_db)) -> DeploymentOut:
 
 
 @router.post("/alertmanager")
-def alertmanager(payload: AlertmanagerPayload, db: Session = Depends(get_db)) -> dict:
+def alertmanager(
+    payload: AlertmanagerPayload,
+    background: BackgroundTasks,
+    db: Session = Depends(get_db),
+) -> dict:
     settings = get_settings()
     created: list[str] = []
     deduped: list[str] = []
@@ -59,6 +64,7 @@ def alertmanager(payload: AlertmanagerPayload, db: Session = Depends(get_db)) ->
             alert_fingerprint=fingerprint,
         )
         created.append(incident.id)
+        background.add_task(investigate_incident, incident.id)
         log.info("incident %s created from alert %s", incident.id, alert_name)
 
     return {"created": created, "deduped": deduped, "firing": len(payload.alerts)}

@@ -33,6 +33,9 @@ class Deployment(Base):
     image_tag: Mapped[str] = mapped_column(String(128), default="")
     image_digest: Mapped[str] = mapped_column(String(128), default="")
     values_hash: Mapped[str] = mapped_column(String(128), default="")
+    # Rendered Helm values as JSON, captured at deploy time. This is what the
+    # change set diffs, so "what changed" is evidence rather than inference.
+    values_json: Mapped[str] = mapped_column(Text, default="{}")
     commit_sha: Mapped[str] = mapped_column(String(64), default="")
     deployed_by: Mapped[str] = mapped_column(String(128), default="")
 

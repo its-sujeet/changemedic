@@ -31,6 +31,18 @@ def _contains(values: Iterable[str] | None, *needles: str) -> bool:
     return any(n.lower() in haystack for n in needles)
 
 
+def _describe_edits(edits: list[dict[str, Any]], noun: str, limit: int = 2) -> str:
+    """Render change-set edits as ``memory 256Mi -> 32Mi``."""
+    parts = []
+    for edit in edits[:limit]:
+        field = str(edit.get("field", "")).split(".", 1)[-1]
+        parts.append(f"{field} {edit.get('from')} -> {edit.get('to')}")
+    text = f"{len(edits)} {noun}" + ("s" if len(edits) != 1 else "") + ": " + "; ".join(parts)
+    if len(edits) > limit:
+        text += f" (+{len(edits) - limit} more)"
+    return text
+
+
 def _event_refs(events: list[dict[str, Any]], *reasons: str) -> list[str]:
     refs = []
     for event in events:
@@ -81,14 +93,20 @@ def correlate(
     if "OOMKilled" in terminated:
         confidence = 0.86 + (0.05 if change_set.get("resources_changed") else 0.0)
         statement = "Container killed for exceeding its memory limit"
-        if change_set.get("changes"):
-            statement += f" after {len(change_set['changes'])} resource change(s) in this revision"
+        edits = change_set.get("resource_edits") or []
+        # For an OOM kill the memory limit is the salient edit; CPU/request
+        # changes in the same release are true but not the cause.
+        memory_edits = [e for e in edits if "memory" in str(e.get("field", ""))]
+        if memory_edits:
+            edits = memory_edits
+        if edits:
+            statement += " after " + _describe_edits(edits, "resource edit")
         found.append(
             Hypothesis(
                 "oom_killed",
                 round(min(confidence, 0.95), 2),
                 statement,
-                ("summary.json#terminated_reasons", "summary.json#restarts_total")
+                ("summary.json#terminated_reasons", "summary.json#restarts_total", "changeset.json#resource_edits")
                 + tuple(_event_refs(events, "OOMKilling", "BackOff")),
             )
         )

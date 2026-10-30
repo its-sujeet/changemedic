@@ -10,6 +10,9 @@ Rules:
 
 from __future__ import annotations
 
+import json
+from typing import Any
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -74,6 +77,7 @@ def record_deployment(db: Session, event: DeployEvent) -> Deployment:
         image_tag=tag,
         image_digest=digest,
         values_hash=event.values_hash,
+        values_json=json.dumps(event.values or {}, default=str),
         commit_sha=event.commit_sha,
         deployed_by=event.deployed_by,
         status="failed" if event.status == "failed" else "deployed",
@@ -82,3 +86,14 @@ def record_deployment(db: Session, event: DeployEvent) -> Deployment:
     db.commit()
     db.refresh(deployment)
     return deployment
+
+
+def deployment_values(deployment: Deployment | None) -> dict[str, Any]:
+    """Rendered values captured for a deployment (empty when unknown)."""
+    if deployment is None or not deployment.values_json:
+        return {}
+    try:
+        parsed = json.loads(deployment.values_json)
+    except json.JSONDecodeError:
+        return {}
+    return parsed if isinstance(parsed, dict) else {}

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -14,6 +14,7 @@ from ..db import get_db
 from ..incidents import create_incident
 from ..ledger import last_good_deployment, latest_deployment
 from ..models import Incident, StageEvent
+from ..pipeline import capsule_json, investigate_incident
 from ..schemas import DeploymentOut, IncidentCreate, IncidentDetail, IncidentOut, StageOut
 
 router = APIRouter(prefix="/incidents", tags=["incidents"])
@@ -39,9 +40,13 @@ def list_incidents(
 
 
 @router.post("", response_model=IncidentOut, status_code=201)
-def create(payload: IncidentCreate, db: Session = Depends(get_db)) -> Incident:
+def create(
+    payload: IncidentCreate,
+    background: BackgroundTasks,
+    db: Session = Depends(get_db),
+) -> Incident:
     settings = get_settings()
-    return create_incident(
+    incident = create_incident(
         db,
         service=payload.service or settings.watched_service,
         namespace=payload.namespace or settings.watched_namespace,
@@ -49,6 +54,8 @@ def create(payload: IncidentCreate, db: Session = Depends(get_db)) -> Incident:
         severity=payload.severity,
         trigger_source=payload.trigger_source,
     )
+    background.add_task(investigate_incident, incident.id)
+    return incident
 
 
 @router.get("/{incident_id}", response_model=IncidentDetail)
@@ -63,11 +70,7 @@ def detail(incident_id: str, db: Session = Depends(get_db)) -> IncidentDetail:
     )
     last_good = last_good_deployment(db, incident.service, incident.namespace)
     current = latest_deployment(db, incident.service, incident.namespace)
-    capsule = None
-    if incident.capsule_path:
-        capsule_file = Path(incident.capsule_path) / "capsule.json"
-        if capsule_file.exists():
-            capsule = json.loads(capsule_file.read_text())
+    capsule = capsule_json(incident)
 
     base = IncidentOut.model_validate(incident)
     return IncidentDetail(
@@ -100,6 +103,17 @@ def capsule(incident_id: str, db: Session = Depends(get_db)) -> dict:
     if not path.exists():
         raise HTTPException(status_code=404, detail="capsule file missing")
     return json.loads(path.read_text())
+
+
+@router.post("/{incident_id}/investigate", status_code=202)
+def investigate_again(
+    incident_id: str,
+    background: BackgroundTasks,
+    db: Session = Depends(get_db),
+) -> dict:
+    incident = _get(db, incident_id)
+    background.add_task(investigate_incident, incident.id)
+    return {"incident_id": incident.id, "status": "investigation_queued"}
 
 
 @router.post("/{incident_id}/reproduce", status_code=501)

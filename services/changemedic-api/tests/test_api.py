@@ -53,11 +53,12 @@ def test_alertmanager_creates_and_dedupes_incident(client):
 
     incident_id = first["created"][0]
     detail = client.get(f"/incidents/{incident_id}").json()
-    assert detail["status"] == "open"
+    assert detail["status"] in ("investigated", "investigating")
     assert detail["alert_name"] == "PaymentsApiDown"
     assert len(detail["stages"]) == 8
     assert detail["stages"][0]["status"] == "done"
-    assert detail["stages"][1]["status"] == "pending"
+    # the investigation ran inline (TestClient drains background tasks)
+    assert detail["stages"][1]["status"] == "done"
 
 
 def test_resolved_alerts_are_ignored(client):
@@ -72,9 +73,15 @@ def test_manual_incident_and_404s(client):
     r = client.post("/incidents", json={"title": "manual check"})
     assert r.status_code == 201
     incident_id = r.json()["id"]
-    assert client.get(f"/incidents/{incident_id}").status_code == 200
+
+    detail = client.get(f"/incidents/{incident_id}").json()
+    assert detail["status"] == "investigated"
     assert client.get("/incidents/inc-nope").status_code == 404
-    assert client.get(f"/incidents/{incident_id}/capsule").status_code == 404
+
+    capsule = client.get(f"/incidents/{incident_id}/capsule")
+    assert capsule.status_code == 200
+    assert capsule.json()["integrity"]["manifest"] == "manifest.sha256"
+    assert capsule.json()["reproduction"]["status"] == "not_attempted"
 
 
 def test_reproduce_is_phase_gated(client):

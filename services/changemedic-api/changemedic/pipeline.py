@@ -1,0 +1,260 @@
+"""Investigation pipeline — stages 2 to 5.
+
+    collect -> correlate -> hypothesize -> capsule
+
+Stages are persisted, so a failed investigation is inspectable rather than a
+stack trace in a log. The collector is injectable: tests exercise the whole
+pipeline without a cluster.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from .changeset import build_change_set
+from .collectors.capsule import build_capsule
+from .collectors.k8s import (
+    deployment_state,
+    event_digest,
+    pod_env,
+    pod_inventory,
+    summarise,
+)
+from .correlate import Hypothesis, correlate
+from .db import SessionLocal
+from .incidents import set_stage
+from .ledger import deployment_values, last_good_deployment, latest_deployment
+from .models import Deployment, Incident
+
+log = logging.getLogger("changemedic.pipeline")
+
+
+@dataclass
+class Snapshot:
+    """Raw API objects plus log text, collected once per investigation."""
+
+    pods: list[Any] = field(default_factory=list)
+    events: list[Any] = field(default_factory=list)
+    deployments: list[Any] = field(default_factory=list)
+    logs: dict[str, str] = field(default_factory=dict)
+    metrics: dict[str, Any] = field(default_factory=dict)
+
+
+Collector = Callable[[str, str, str], Snapshot]
+
+
+def default_collector(namespace: str, service: str, label_selector: str) -> Snapshot:
+    """Collect from a live cluster (in-cluster config, or the local kubeconfig)."""
+    from kubernetes import client, config
+
+    try:
+        config.load_incluster_config()
+    except Exception:  # noqa: BLE001 - not in a pod, fall back to kubeconfig
+        config.load_kube_config()
+
+    core = client.CoreV1Api()
+    apps = client.AppsV1Api()
+
+    pods = core.list_namespaced_pod(namespace, label_selector=label_selector).items
+    events = core.list_namespaced_event(namespace).items
+    deployments = apps.list_namespaced_deployment(namespace).items
+
+    logs: dict[str, str] = {}
+    for pod in pods[:3]:
+        name = pod.metadata.name
+        for previous in (False, True):
+            try:
+                text = core.read_namespaced_pod_log(
+                    name, namespace, previous=previous, tail_lines=200
+                )
+            except Exception:  # noqa: BLE001 - no previous instance / never started
+                continue
+            if text:
+                variant = "previous" if previous else "current"
+                logs[f"logs/{name}-{variant}.log"] = text
+
+    return Snapshot(pods=pods, events=events, deployments=deployments, logs=logs)
+
+
+def _deployment_view(deployment: Deployment | None) -> dict[str, Any] | None:
+    if deployment is None:
+        return None
+    return {
+        "helm_revision": deployment.helm_revision,
+        "image": f"{deployment.image_repo}:{deployment.image_tag}"
+        + (f"@{deployment.image_digest}" if deployment.image_digest else ""),
+        "chart_version": deployment.chart_version,
+        "values_hash": deployment.values_hash,
+        "commit_sha": deployment.commit_sha,
+        "deployed_at": deployment.deployed_at.isoformat() if deployment.deployed_at else "",
+    }
+
+
+def _hypothesis_dicts(hypotheses: list[Hypothesis]) -> list[dict[str, Any]]:
+    return [
+        {
+            "rank": rank,
+            "fault_class": h.fault_class,
+            "confidence": h.confidence,
+            "statement": h.statement,
+            "evidence": list(h.evidence),
+        }
+        for rank, h in enumerate(hypotheses, start=1)
+    ]
+
+
+def investigate(
+    db: Session,
+    incident: Incident,
+    *,
+    collector: Collector | None = None,
+    capsule_root: Path | None = None,
+) -> Incident:
+    """Run stages 2-5 for one incident. Never raises for collection failures."""
+    collect = collector or default_collector
+
+    set_stage(db, incident, 2, "running")
+    try:
+        snapshot = collect(
+            incident.namespace, incident.service, f"app.kubernetes.io/name={incident.service}"
+        )
+    except Exception as exc:  # noqa: BLE001 - a failed collection is an outcome, not a crash
+        set_stage(db, incident, 2, "failed", f"{type(exc).__name__}: {exc}")
+        incident.status = "failed"
+        db.commit()
+        log.warning("incident %s: collection failed: %s", incident.id, exc)
+        return incident
+
+    inventory = pod_inventory(snapshot.pods)
+    events = event_digest(snapshot.events)
+    deployments = deployment_state(snapshot.deployments)
+    summary = summarise(inventory, events)
+    set_stage(
+        db,
+        incident,
+        2,
+        "done",
+        f"{summary['pods_total']} pod(s), {len(events)} event(s), "
+        f"{summary['restarts_total']} restart(s)",
+    )
+
+    current = latest_deployment(db, incident.service, incident.namespace)
+    last_good = last_good_deployment(db, incident.service, incident.namespace)
+    change_set = build_change_set(
+        last_good=last_good,
+        current=current,
+        last_good_values=deployment_values(last_good),
+        current_values=deployment_values(current),
+    )
+    set_stage(
+        db,
+        incident,
+        3,
+        "done",
+        f"{change_set.get('change_count', 0)} field(s) changed"
+        + (
+            f" in {change_set['delta_minutes']} min"
+            if change_set.get("delta_minutes") is not None
+            else ""
+        ),
+    )
+
+    hypotheses = correlate(
+        summary=summary,
+        deployment=deployments,
+        events=events,
+        change_set=change_set,
+        metrics=snapshot.metrics,
+    )
+    top = hypotheses[0] if hypotheses else None
+    incident.fault_class = top.fault_class if top else None
+    incident.confidence = top.confidence if top else None
+    db.commit()
+    set_stage(
+        db,
+        incident,
+        4,
+        "done" if hypotheses else "skipped",
+        f"top={top.fault_class} ({top.confidence:.2f})" if top else "no matching rule",
+    )
+
+    capsule = build_capsule(
+        incident_id=incident.id,
+        service=incident.service,
+        namespace=incident.namespace,
+        severity=incident.severity,
+        trigger={
+            "source": incident.trigger_source,
+            "alert": incident.alert_name,
+            "fingerprint": incident.alert_fingerprint,
+            "at": incident.created_at.isoformat() if incident.created_at else "",
+        },
+        deployments={
+            "last_good": _deployment_view(last_good),
+            "current": _deployment_view(current),
+        },
+        change_set=change_set,
+        hypotheses=_hypothesis_dicts(hypotheses),
+        root=capsule_root,
+    )
+    capsule.write_json("pods.json", inventory)
+    capsule.write_json("events.json", events)
+    capsule.write_json("deployment.json", deployments)
+    capsule.write_json("config/env.json", pod_env(snapshot.pods))
+    capsule.write_json("summary.json", summary)
+    capsule.write_json("changeset.json", change_set)
+    capsule.write_json("hypotheses.json", _hypothesis_dicts(hypotheses))
+    for relative, text in snapshot.logs.items():
+        capsule.write_text(relative, text)
+    capsule.write_json(
+        "logs/index.json",
+        [{"path": path, "lines": len(text.splitlines())} for path, text in snapshot.logs.items()],
+    )
+    capsule.seal()
+
+    incident.capsule_path = str(capsule.root)
+    incident.status = "investigated"
+    db.commit()
+    ok, problems = capsule.verify()
+    set_stage(
+        db,
+        incident,
+        5,
+        "done" if ok else "failed",
+        f"{len(capsule.list_files())} artefact(s), integrity {'ok' if ok else problems}",
+    )
+    log.info(
+        "incident %s investigated: fault=%s confidence=%s capsule=%s",
+        incident.id,
+        incident.fault_class,
+        incident.confidence,
+        capsule.root,
+    )
+    return incident
+
+
+def investigate_incident(incident_id: str, collector: Collector | None = None) -> None:
+    """Background entry point: owns its own session."""
+    db = SessionLocal()
+    try:
+        incident = db.get(Incident, incident_id)
+        if incident is None:
+            log.warning("incident %s disappeared before investigation", incident_id)
+            return
+        investigate(db, incident, collector=collector)
+    finally:
+        db.close()
+
+
+def capsule_json(incident: Incident) -> dict[str, Any] | None:
+    if not incident.capsule_path:
+        return None
+    path = Path(incident.capsule_path) / "capsule.json"
+    return json.loads(path.read_text()) if path.exists() else None

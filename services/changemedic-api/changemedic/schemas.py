@@ -19,6 +19,9 @@ class DeployEvent(BaseModel):
     helm_revision: int | None = None
     chart_version: str = ""
     values_hash: str = ""
+    # Rendered values from `helm get values -o json`, so the change set can be
+    # computed later without asking the cluster what it used to be.
+    values: dict[str, Any] | None = None
     deployed_by: str = ""
     status: str = "deployed"
 

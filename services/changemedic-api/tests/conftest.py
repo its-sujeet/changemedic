@@ -33,6 +33,16 @@ def db():
         session.close()
 
 
+@pytest.fixture(autouse=True)
+def offline_collector(monkeypatch):
+    """Background investigations must never reach for a real cluster in tests."""
+    import changemedic.pipeline as pipeline
+
+    monkeypatch.setattr(
+        pipeline, "default_collector", lambda namespace, service, selector: pipeline.Snapshot()
+    )
+
+
 @pytest.fixture()
 def client():
     from fastapi.testclient import TestClient
