@@ -22,6 +22,8 @@ class DeployEvent(BaseModel):
     # Rendered values from `helm get values -o json`, so the change set can be
     # computed later without asking the cluster what it used to be.
     values: dict[str, Any] | None = None
+    # Rendered manifests from `helm get manifest`, kept for reproduction.
+    manifest: str = ""
     deployed_by: str = ""
     status: str = "deployed"
 

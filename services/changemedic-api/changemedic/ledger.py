@@ -78,6 +78,7 @@ def record_deployment(db: Session, event: DeployEvent) -> Deployment:
         image_digest=digest,
         values_hash=event.values_hash,
         values_json=json.dumps(event.values or {}, default=str),
+        manifest_yaml=event.manifest or "",
         commit_sha=event.commit_sha,
         deployed_by=event.deployed_by,
         status="failed" if event.status == "failed" else "deployed",

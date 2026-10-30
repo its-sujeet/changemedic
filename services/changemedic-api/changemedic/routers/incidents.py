@@ -14,7 +14,8 @@ from ..db import get_db
 from ..incidents import create_incident
 from ..ledger import last_good_deployment, latest_deployment
 from ..models import Incident, StageEvent
-from ..pipeline import capsule_json, investigate_incident
+from ..pipeline import capsule_json, investigate_incident, reproduce_incident
+from ..reproduce import reproduction_namespace
 from ..schemas import DeploymentOut, IncidentCreate, IncidentDetail, IncidentOut, StageOut
 
 router = APIRouter(prefix="/incidents", tags=["incidents"])
@@ -116,10 +117,21 @@ def investigate_again(
     return {"incident_id": incident.id, "status": "investigation_queued"}
 
 
-@router.post("/{incident_id}/reproduce", status_code=501)
-def reproduce(incident_id: str, db: Session = Depends(get_db)) -> dict:
-    _get(db, incident_id)
-    raise HTTPException(
-        status_code=501,
-        detail="reproduction runner is implemented in phase P4 (see docs/architecture.md)",
-    )
+@router.post("/{incident_id}/reproduce", status_code=202)
+def reproduce(
+    incident_id: str,
+    background: BackgroundTasks,
+    db: Session = Depends(get_db),
+) -> dict:
+    incident = _get(db, incident_id)
+    if not incident.fault_class:
+        raise HTTPException(
+            status_code=409,
+            detail="incident has no fault class yet; run the investigation first",
+        )
+    background.add_task(reproduce_incident, incident.id)
+    return {
+        "incident_id": incident.id,
+        "status": "reproduction_queued",
+        "namespace": reproduction_namespace(incident.id),
+    }

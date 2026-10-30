@@ -23,7 +23,9 @@ Three properties make that defensible:
 | Deployment ledger | "What was the last known-good revision?" | `changemedic/ledger.py` |
 | Correlator | Diffs current vs last-good rendered values, then scores fault classes and emits hypotheses with evidence refs | `changemedic/changeset.py`, `changemedic/correlate/` |
 | Capsule store | Writes `data/capsules/<id>/` + `manifest.sha256` | `changemedic/collectors/capsule.py` |
-| Pipeline | Runs stages 2-5 in the background after an incident is created | `changemedic/pipeline.py` |
+| Pipeline | Runs stages 2-5 on incident creation and stage 6 on demand | `changemedic/pipeline.py` |
+| Reproduction | `cm-repro-<id>` namespace: quota, limit range, deny-ingress, TTL, manifest replay | `changemedic/reproduce.py` |
+| Replay | Shared `/charge` load generator used by reproduction and verification | `changemedic/replay.py` |
 | Repro runner | Creates `cm-repro-<id>`, installs the failing revision, replays traffic, asserts failure, cleans up | `changemedic/repro/` *(P4)* |
 | Remediation | Policy-selected actions, approval, auto-revert on failed verification | `changemedic/remediate/` *(P5)* |
 | Reporter | Markdown/HTML/JSON report | `changemedic/report/` *(P3)* |
@@ -103,8 +105,8 @@ failure) could escape the blast radius. Out of scope; documented.
 | P1 ledger + webhooks | **done** — deploy/alert ingest, dedupe, background investigation |
 | P2 collectors + capsule | **done** — pods, events, deployment state, redacted env, logs, sealed manifest |
 | P3 correlator + report | correlator + change set **done**; Markdown/HTML report generator pending |
-| P4 reproduction | |
-| P5 remediation + verification | policy engine done; actions pending |
+| P4 reproduction | **done** — isolated namespace, manifest replay, fault-signature assertion |
+| P5 remediation + verification | policy engine done; actions next |
 | P6 CI gate | workflow exists; gate job pending |
 | P7 UI + Grafana | |
 | P8 evaluation | |

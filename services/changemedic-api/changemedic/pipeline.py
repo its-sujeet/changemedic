@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -32,6 +33,14 @@ from .db import SessionLocal
 from .incidents import set_stage
 from .ledger import deployment_values, last_good_deployment, latest_deployment
 from .models import Deployment, Incident
+from .reproduce import (
+    KubeRunner,
+    ReproductionBlocked,
+    ReproductionResult,
+    Runner,
+    plan_reproduction,
+    record_reproduction,
+)
 
 log = logging.getLogger("changemedic.pipeline")
 
@@ -258,3 +267,77 @@ def capsule_json(incident: Incident) -> dict[str, Any] | None:
         return None
     path = Path(incident.capsule_path) / "capsule.json"
     return json.loads(path.read_text()) if path.exists() else None
+
+
+# One reproduction at a time: a reproduction namespace plus a replayed workload
+# is cheap, but two at once on a laptop-class cluster is how "evidence
+# collection" turns into an outage of its own.
+_repro_lock = threading.Lock()
+
+
+def reproduce(
+    db: Session,
+    incident: Incident,
+    *,
+    runner: Runner | None = None,
+) -> Incident:
+    """Stage 6: re-create the failing revision in an isolated namespace."""
+    if not _repro_lock.acquire(blocking=False):
+        set_stage(db, incident, 6, "skipped", "another reproduction is already running")
+        return incident
+
+    try:
+        set_stage(db, incident, 6, "running")
+        current = latest_deployment(db, incident.service, incident.namespace)
+        try:
+            plan = plan_reproduction(incident=incident, current=current)
+        except ReproductionBlocked as exc:
+            set_stage(db, incident, 6, "skipped", "; ".join(exc.reasons))
+            log.info("incident %s not reproducible: %s", incident.id, exc)
+            return incident
+
+        result: ReproductionResult = (runner or KubeRunner()).run(plan)
+        _record(db, incident, result)
+        return incident
+    finally:
+        _repro_lock.release()
+
+
+def _record(db: Session, incident: Incident, result: ReproductionResult) -> None:
+    if incident.capsule_path:
+        from pathlib import Path as _Path
+
+        from .collectors.capsule import Capsule
+
+        capsule = Capsule(incident.id, root=_Path(incident.capsule_path).parent)
+        record_reproduction(capsule, result)
+
+    if result.confirmed:
+        incident.status = "reproduced"
+    set_stage(
+        db,
+        incident,
+        6,
+        "done" if result.confirmed else "failed",
+        result.detail or result.status,
+    )
+    db.commit()
+    log.info(
+        "incident %s reproduction %s: %s",
+        incident.id,
+        result.status,
+        result.detail,
+    )
+
+
+def reproduce_incident(incident_id: str, runner: Runner | None = None) -> None:
+    """Background entry point: owns its own session."""
+    db = SessionLocal()
+    try:
+        incident = db.get(Incident, incident_id)
+        if incident is None:
+            log.warning("incident %s disappeared before reproduction", incident_id)
+            return
+        reproduce(db, incident, runner=runner)
+    finally:
+        db.close()

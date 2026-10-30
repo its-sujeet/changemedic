@@ -5,14 +5,14 @@ Last updated: 2026-10-31 01:52 IST
 ## Where the project is
 
 **P0 skeleton**, **P1 ledger + webhooks**, **P2 collectors + capsule** and
-**P3 correlator + change set** are done and verified on a live Minikube
-cluster. Everything below was observed, not assumed.
+**P3 correlator + change set** and **P4 reproduction** are done and verified on
+a live Minikube cluster. Everything below was observed, not assumed.
 
 ## Verified working
 
 | Check | Result |
 |---|---|
-| `pytest services` | 60 passed |
+| `pytest services` | 78 passed |
 | `ruff check .` | clean |
 | `helm lint` both charts | pass |
 | `helm template` for S1–S5 overlays | pass |
@@ -23,6 +23,8 @@ cluster. Everything below was observed, not assumed.
 | **P3 change set** | `resources.limits.memory 256Mi → 32Mi`, `resources.requests.memory 64Mi → 16Mi`, 2 edits, 0 noise fields |
 | **P3 hypothesis wording** | "Container killed for exceeding its memory limit after 2 resource edits: limits.memory 256Mi -> 32Mi; …" |
 | **P3 capsule** | 10 artefacts, `verify-capsule.sh` → `OK … 10 files verified` |
+| **P4 reproduction (S3)** | `cm-repro-<id>` created, failing revision re-applied, `OOMKilled` seen in 6 s, namespace deleted, capsule `reproduction.status=confirmed`, 11 files verified |
+| **P4 replay path** | `_service_url` + `replay_charge` through a `kubectl port-forward`: 10/10 requests, 0 errors against the healthy revision |
 | **S5 code regression** | pods Ready at v1.1.0, `/charge` 500, `replay.py` 100% error → fail |
 | **S5 after `scripts/heal.sh`** | `replay.py` 0% error → pass (fix proven) |
 | **S1/S2/S4** | image pull, crash loop, zero ready endpoints all reproduced as designed |
@@ -42,7 +44,7 @@ rows → `BackgroundTasks` runs `pipeline.investigate_incident`:
 | 3 correlate | diffs rendered values, last-good vs current revision | `changeset.build_change_set` |
 | 4 hypothesize | 5 fault-class rules, ranked, each with capsule refs | `correlate.correlate` |
 | 5 capsule | writes `data/capsules/<id>/` + `manifest.sha256`, verifies | `collectors/capsule.py` |
-| 6 reproduce | **not implemented** (`/incidents/{id}/reproduce` → 501) | — |
+| 6 reproduce | isolated namespace, re-apply the captured manifest, assert the same fault class | `reproduce.py` |
 | 7 remediate | policy engine + autonomy ladder done, actions pending | `policies.py` |
 | 8 verify | **not implemented** | — |
 
@@ -83,33 +85,48 @@ as `added`/`removed` and never inflate `change_count`.
    deleted inode; the replacement then fails to bind `:8080` and you debug the
    wrong process. Kill the listener, then start.
 
-## Next step: P4 — reproduction runner
+## P4 — reproduction (done)
 
-Goal: prove the hypothesis by re-creating the failing revision in an isolated
-namespace and replaying traffic against it, without touching `demo`.
+`POST /incidents/{id}/reproduce` → 202, background `reproduce_incident`:
 
-1. `services/changemedic-api/changemedic/reproduce.py`
-   - `create_namespace(cm-repro-<short-id>)` with `ResourceQuota` (cpu 1, mem
-     512Mi, 4 pods), `LimitRange`, default-deny `NetworkPolicy`, label
-     `changemedic.io/repro=true` + `expires-at=<now+30m>`
-   - install the incident's failing revision as its own Helm release from the
-     ledger's captured values (`deployment_values`), not from the live cluster
-   - wait for the expected failure signature with a deadline, asserting the
-     *same* fault class the correlator claimed
-   - replay through the in-namespace service (reuse `e2e/replay.py` logic) for
-     `code_regression`
-   - always tear down; record the outcome in stage 6 and in
-     `capsule.json#reproduction`
-2. `POST /incidents/{id}/reproduce` → 202 + background task; stage 6 status and
-   detail carry `confirmed` / `not_reproduced` / `error`.
-3. Guard: refuse to reproduce without `last_good` + captured values, and refuse
-   when the reproduction namespace budget is exhausted.
-4. Tests: pure-function reproduction planner + a fake runner; no cluster needed
-   for CI.
+1. `plan_reproduction` (pure) reads the ledger's failing revision and its
+   captured `helm get manifest` — **not** a re-render of today's chart — and
+   refuses with explicit reasons if there is no manifest, no fault class,
+   `mode=observe`, or the namespace is outside the guardrail set.
+2. `KubeRunner` creates `cm-repro-<incident-suffix>` with `ResourceQuota`
+   (pods 4, cpu 1, mem 512Mi), a `LimitRange` for defaults, a default-deny
+   ingress `NetworkPolicy`, and TTL annotations.
+3. The manifest is re-applied namespace-rewritten, with Helm bookkeeping
+   annotations and cluster-scoped kinds stripped.
+4. It polls until the same fault class is seen **twice** (a pod is briefly
+   NotReady during any rollout) or the deadline expires, then compares against
+   the hypothesis: `confirmed`, `not_reproduced`, `error`, or `blocked`.
+5. The namespace is deleted in a `finally`, and the outcome lands in stage 6,
+   `reproduction.json`, and `capsule.json#reproduction` — the capsule is
+   re-sealed, so evidence written after stage 5 is still integrity-checked.
 
-Then **P5**: remediation through the policy ladder (`auto` executes rollback,
-`assist` proposes and waits for `POST /incidents/{id}/apply`), and stage 8
-re-runs the replay to prove the fix.
+`code_regression` cannot be seen in pod state, so its plan carries a replay
+spec; `changemedic/replay.py` is now the shared implementation used by
+`e2e/replay.py`, stage 6 and (next) stage 8.
+
+Guards: one reproduction at a time (`threading.Lock`), `wait_seconds` deadline
+(90 s), TTL annotation for external reapers, and no reproduction in
+`mode=observe`.
+
+## Next step: P5 — remediation and verification
+
+1. `remediate.py`: turn the top hypothesis + policy for its fault class into an
+   action — `rollback` to `last_good` (the only action that exists today) —
+   executed through the same ledger so the rollback is itself a recorded
+   deployment.
+2. Autonomy ladder: `auto` executes; `assist` writes a proposal and waits for
+   `POST /incidents/{id}/apply`; `observe` never acts. Stage 7 detail must say
+   which policy fired and why.
+3. Stage 8: re-run the replay (or re-check the fault signature for pod-state
+   faults) and only then set `incident.verified=true`. A failed verification
+   triggers `auto_revert_on_failed_verification` when the guardrail is on.
+4. Tests: policy → decision → action with a fake cluster client; the whole
+   ladder as a table.
 
 ## Environment notes
 

@@ -84,8 +84,8 @@ def test_manual_incident_and_404s(client):
     assert capsule.json()["reproduction"]["status"] == "not_attempted"
 
 
-def test_reproduce_is_phase_gated(client):
+def test_reproduce_requires_a_fault_class(client):
     incident_id = client.post("/incidents", json={}).json()["id"]
     r = client.post(f"/incidents/{incident_id}/reproduce")
-    assert r.status_code == 501
-    assert "P4" in r.json()["detail"]
+    assert r.status_code == 409
+    assert "fault class" in r.json()["detail"]

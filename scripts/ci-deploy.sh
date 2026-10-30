@@ -59,10 +59,12 @@ print(json.dumps({
 ' "$HELM_REVISION")"
 
 values_json="$(helm get values "$RELEASE" -n "$NAMESPACE" --all -o json 2>/dev/null || echo '{}')"
+# The rendered objects, not the chart: stage 6 re-applies exactly these.
+manifest_yaml="$(helm get manifest "$RELEASE" -n "$NAMESPACE" 2>/dev/null || echo '')"
 commit="${GITHUB_SHA:-$(git rev-parse --short HEAD 2>/dev/null || echo unknown)}"
 values_hash="$(printf '%s' "$values_json" | sha256sum | cut -d' ' -f1)"
 
-payload="$(python3 - "$state" "$values_json" "$commit" "$values_hash" "$ENVIRONMENT" "$NAMESPACE" "$RELEASE" <<'PY'
+payload="$(python3 - "$state" "$values_json" "$commit" "$values_hash" "$ENVIRONMENT" "$NAMESPACE" "$RELEASE" "$manifest_yaml" <<'PY'
 import json, sys
 
 state = json.loads(sys.argv[1])
@@ -76,6 +78,7 @@ print(json.dumps({
     "commit_sha": sys.argv[3],
     "values_hash": sys.argv[4],
     "values": values,
+    "manifest": sys.argv[8],
     "deployed_by": "ci-deploy.sh",
 }))
 PY

@@ -36,6 +36,9 @@ class Deployment(Base):
     # Rendered Helm values as JSON, captured at deploy time. This is what the
     # change set diffs, so "what changed" is evidence rather than inference.
     values_json: Mapped[str] = mapped_column(Text, default="{}")
+    # `helm get manifest` at deploy time: the exact objects that ran. Stage 6
+    # re-applies this, so a reproduction never depends on today's chart.
+    manifest_yaml: Mapped[str] = mapped_column(Text, default="")
     commit_sha: Mapped[str] = mapped_column(String(64), default="")
     deployed_by: Mapped[str] = mapped_column(String(128), default="")
 
