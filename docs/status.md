@@ -42,6 +42,7 @@ assumed; `docs/evaluation.md` holds the five-scenario run.
 | **P8 timing** | detection ≤3 s after the webhook (poll floor), reproduction 18–24 s, action + verification 6–12 s per incident |
 | **P8 event scoping** | a capsule now cites only the current pods (S1: 1 event ref, was 3 duplicates from earlier incidents) |
 | **P8 capsule archive** | `GET /incidents/{id}/capsule.tar.gz` → 6.2 KB, 20 files, unpacked and `sha256sum -c manifest.sha256` all OK |
+| **P8 manual heal reported** | `break.sh s3-oom` → rev 79 row `deployed`; `heal.sh` → rev 79 marked `failed`, rev 80 recorded `healthy` + `is_last_good`; the next incident reads the healed revision as `last_good` |
 | **S5 code regression** | pods Ready at v1.1.0, `/charge` 500, `replay.py` 100% error → fail |
 | **S5 after `scripts/heal.sh`** | `replay.py` 0% error → pass (fix proven) |
 | **S1/S2/S4** | image pull, crash loop, zero ready endpoints all reproduced as designed |
@@ -176,7 +177,10 @@ Guards: one reproduction at a time (`threading.Lock`), `wait_seconds` deadline
    are documented as creating a field-manager entry.
 4. The action is recorded in the ledger, and the deployment it replaced is marked
    `failed` — otherwise the generic "previous release was healthy" rule would
-   make a known-broken revision the next rollback target.
+   make a known-broken revision the next rollback target. A rollback performed by
+   hand (`scripts/heal.sh`) takes the same path: it reports itself with
+   `status: restored`, which retires the broken row and records the restored
+   revision as last-good, because it never went through the control plane.
 5. Stage 8 polls the fault signature and only then sets `verified=true`; the
    result is written to `remediation.json`, `capsule.json#verification`, and the
    capsule is re-sealed.

@@ -55,15 +55,17 @@ a ten-minute script for showing it.
 Then break it:
 
 ```bash
-./scripts/break.sh s3-oom           # applies scenario + stop-the-world rollout
-./scripts/heal.sh                   # helm rollback (the manual equivalent of the fix)
+./scripts/break.sh s3-oom           # scenario + stop-the-world rollout, reported to the ledger
+./scripts/heal.sh                   # rollback, reported to the ledger as `restored`
 python e2e/replay.py --base-url http://localhost:8001 --amount 5000   # same test, before/after
 ./scripts/gate.sh data/capsules/<incident-id>   # may this capsule ship?
 ```
 
 `scripts/break.sh` applies `deploy/scenarios/<id>.yaml` together with
 `_downtime.yaml` so the fault is user-visible instead of hidden behind one
-healthy replica.
+healthy replica; both it and `heal.sh` report through `report-deploy.sh`, so the
+ledger always knows which revision is running and which failed. `heal.sh
+--revision N` rolls back to a named revision instead of one behind.
 
 ## Any-cluster install
 

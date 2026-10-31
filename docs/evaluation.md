@@ -142,7 +142,9 @@ way the OOM rule cites the memory edit, not because the diagnosis was weaker.
    marks the newest row `is_last_good` when the next deploy arrives; it does not
    check that the previous release actually converged. The driver works around
    this by starting every scenario from a healthy release, but a CI pipeline
-   that ships two bad releases in a row would roll back to the first bad one.
+   that ships two bad releases in a row would roll back to the first bad one. A
+   rollback performed by hand does retire the row: `heal.sh` reports itself with
+   `status: restored` (see `record_deployment` and `tests/test_ledger.py`).
 9. **One cluster, one replica, sequential.** `max_concurrent_remediations: 1` is a
    guardrail, not a measurement; nothing here says what happens with two
    incidents at once. There is no load test, no multi-node scheduling test, and

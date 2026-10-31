@@ -5,6 +5,9 @@ Rules:
   * The deployment it supersedes is assumed to have been healthy until now, so
     it becomes ``status="healthy"`` and ``is_last_good=True``.
   * A deployment reported with ``status="failed"`` never becomes last-good.
+  * A deployment reported with ``status="restored"`` is a rollback performed
+    outside this control plane (``scripts/heal.sh``): the release it replaced is
+    marked ``failed`` and the report itself is healthy and last-good.
   * ``last_good`` is used as the reproduction and rollback target.
 """
 
@@ -61,10 +64,18 @@ def last_good_deployment(db: Session, service: str, namespace: str) -> Deploymen
 def record_deployment(db: Session, event: DeployEvent) -> Deployment:
     repo, tag, digest = parse_image(event.image)
 
+    restored = event.status == "restored"
     previous = latest_deployment(db, event.service, event.namespace)
     if previous is not None and previous.status in ("deployed", "candidate"):
-        previous.status = "healthy"
-        previous.is_last_good = True
+        if restored:
+            # The release this rollback replaced never worked. Without this the
+            # next incident rolls back to the broken revision, because "the
+            # newest row is the previous release" is the promotion rule.
+            previous.status = "failed"
+            previous.is_last_good = False
+        else:
+            previous.status = "healthy"
+            previous.is_last_good = True
         db.add(previous)
 
     deployment = Deployment(
@@ -81,7 +92,10 @@ def record_deployment(db: Session, event: DeployEvent) -> Deployment:
         manifest_yaml=event.manifest or "",
         commit_sha=event.commit_sha,
         deployed_by=event.deployed_by,
-        status="failed" if event.status == "failed" else "deployed",
+        status=("failed" if event.status == "failed" else "healthy" if restored else "deployed"),
+        # A restore is known to work: it is the revision the operator went back
+        # to, so it becomes the rollback target immediately.
+        is_last_good=restored,
     )
     db.add(deployment)
     db.commit()

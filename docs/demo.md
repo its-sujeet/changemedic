@@ -10,7 +10,7 @@ fails, the demo is the failure — that is the point of an evidence system.
 ./scripts/build-images.sh        # three images, loaded into the node
 ./scripts/install.sh             # demo namespace + ChangeMedic (assist mode)
 
-kubectl -n changemedic port-forward svc/changemedic 8080:80   # console + API
+./scripts/dev.sh                 # port-forwards the console (:8080) and the demo (:8001)
 open http://localhost:8080/
 ```
 
@@ -28,8 +28,7 @@ kubectl -n demo get pods -l app.kubernetes.io/name=payments-api
 # NAME                          READY   STATUS    RESTARTS   AGE
 # payments-api-6d5999b5dc-7bjzf  1/1    Running   0          9s
 
-kubectl -n demo port-forward svc/payments-api 18081:80 &
-curl -s -o /dev/null -w '%{http_code}\n' -X POST localhost:18081/charge \
+curl -s -o /dev/null -w '%{http_code}\n' -X POST localhost:8001/charge \
   -H 'content-type: application/json' -d '{"amount":5000,"currency":"USD"}'
 # 500
 ```
@@ -163,5 +162,8 @@ incident is called resolved. Roughly 30 s from alert to gate.
 ./scripts/gate.sh …               # nothing to reset: every capsule is immutable
 ```
 
-If a demo run ends mid-way, `./scripts/heal.sh` rolls the workload back by hand;
-the ledger records the rollback on the next deploy.
+If a demo run ends mid-way, `./scripts/heal.sh` rolls the workload back one
+revision (or `./scripts/heal.sh --revision N`) and reports it to the ledger as
+`restored`: the broken revision is marked `failed` and the one you went back to
+becomes `last_good`, so the next incident rolls back to a working release rather
+than to the fault.

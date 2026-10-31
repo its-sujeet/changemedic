@@ -54,3 +54,53 @@ def test_failed_deployment_never_becomes_last_good(db):
     assert failed.is_last_good is False
     record_deployment(db, DeployEvent(image="ghcr.io/acme/payments:2.1.0", helm_revision=9))
     assert last_good_deployment(db, "payments-api", "demo") is not None
+
+
+def test_restored_deployment_retires_the_revision_it_replaced(db):
+    """A manual rollback must not leave the broken release as last-good."""
+    good = record_deployment(
+        db, DeployEvent(image="ghcr.io/acme/payments:1.0.0", helm_revision=7)
+    )
+    record_deployment(
+        db, DeployEvent(image="ghcr.io/acme/payments:1.1.0-broken", helm_revision=8)
+    )
+    broken = latest_deployment(db, "payments-api", "demo")
+    assert last_good_deployment(db, "payments-api", "demo").id == good.id
+
+    healed = record_deployment(
+        db,
+        DeployEvent(
+            image="ghcr.io/acme/payments:1.0.0",
+            helm_revision=9,
+            status="restored",
+            deployed_by="heal.sh",
+        ),
+    )
+
+    assert healed.status == "healthy"
+    assert healed.is_last_good is True
+    assert healed.deployed_by == "heal.sh"
+    db.refresh(broken)
+    assert broken.status == "failed"
+    assert broken.is_last_good is False
+    assert latest_deployment(db, "payments-api", "demo").id == healed.id
+    assert last_good_deployment(db, "payments-api", "demo").id == healed.id
+
+
+def test_restore_does_not_retire_a_release_that_was_already_healthy(db):
+    healthy = record_deployment(
+        db, DeployEvent(image="ghcr.io/acme/payments:1.0.0", helm_revision=7)
+    )
+    record_deployment(db, DeployEvent(image="ghcr.io/acme/payments:1.1.0", helm_revision=8))
+    assert healthy.status == "healthy"
+
+    record_deployment(
+        db,
+        DeployEvent(
+            image="ghcr.io/acme/payments:1.0.0", helm_revision=9, status="restored"
+        ),
+    )
+
+    db.refresh(healthy)
+    assert healthy.status == "healthy"
+    assert healthy.is_last_good is True

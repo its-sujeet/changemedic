@@ -53,6 +53,13 @@ values hash and commit. On ingest, the superseded deployment is marked
 diffs *current* against *last-good* — which is what turns a 40-line log into
 "memory limit went 256Mi → 32Mi, four minutes before the first OOMKilled".
 
+Every change goes through one endpoint, `POST /webhooks/deploy`, and
+`scripts/report-deploy.sh` is the only client: `ci-deploy.sh` calls it with
+`status: deployed`, the control plane with `changemedic/helm`, and a manual
+`heal.sh` with `status: restored`. A `restored` report marks the release it
+replaced `failed` instead of promoting it, so a hand-rolled rollback cannot
+leave a broken revision as the next rollback target.
+
 ## 4. Fault classes and evidence signatures
 
 | Fault class | Primary evidence | Detected by |
