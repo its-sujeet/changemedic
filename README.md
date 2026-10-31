@@ -78,6 +78,9 @@ where you already have a kubeconfig:
 
 Images are published to GHCR (`ghcr.io/<owner>/changemedic-*`); for a private
 package create a pull secret and set `imagePullSecrets` in `values.yaml`.
+`deploy/eks/cluster.yaml` is the reference EKS topology. It has not been
+exercised: every result in `docs/evaluation.md` comes from Minikube, and the
+charts only promise that they contain nothing Minikube-specific.
 
 ## Modes
 

@@ -259,16 +259,21 @@ and the same `Failed` line three times), and a compact `capsule.json#remediation
 summary so the console, the API and a reviewer read the decision and the verdict
 without opening `remediation.json`.
 
-## Next step: ship the demo
-
-Everything the report needs exists; what is left is presentation. Remaining
-polish, in order of value:
+## Remaining work
 
 1. ~~Demo script~~ — `docs/demo.md`.
 2. ~~Capsule archive~~ — `GET /incidents/{id}/capsule.tar.gz`, verified by
    downloading, unpacking and running `sha256sum -c manifest.sha256`.
-3. EKS smoke test with `deploy/eks/cluster.yaml` — the run that proves "any
-   kubeconfig cluster", not just Minikube. Images are already CI-pushed to GHCR.
+3. **EKS smoke test — not done, and it is the one claim in the README that is
+   documented rather than demonstrated.** `deploy/eks/cluster.yaml` describes the
+   topology and `install.sh --storage-class gp3` is the install, but no EKS
+   cluster was created for this project: the AWS identity available here is
+   denied `eks:ListClusters` (and `eksctl` is not installed), and the disk that
+   holds the container runtime is at 96%, so a second local distribution could
+   not be stood up either. Everything measured in `docs/evaluation.md` comes from
+   Minikube 1.35.1. The charts contain nothing Minikube-specific (`helm lint` and
+   `helm template` run on every push), but "runs on EKS" is an argument, not a
+   result.
 
 ## Environment notes
 

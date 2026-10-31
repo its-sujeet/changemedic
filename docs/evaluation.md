@@ -145,11 +145,15 @@ way the OOM rule cites the memory edit, not because the diagnosis was weaker.
    that ships two bad releases in a row would roll back to the first bad one. A
    rollback performed by hand does retire the row: `heal.sh` reports itself with
    `status: restored` (see `record_deployment` and `tests/test_ledger.py`).
-9. **One cluster, one replica, sequential.** `max_concurrent_remediations: 1` is a
+9. **One cluster, one distribution.** Everything here ran on Minikube 1.35.1.
+   The EKS path in `deploy/eks/` is documented but was not exercised (see
+   `docs/status.md`), so portability is argued from `helm lint`/`helm template`
+   and the absence of Minikube-only features, not measured.
+10. **One cluster, one replica, sequential.** `max_concurrent_remediations: 1` is a
    guardrail, not a measurement; nothing here says what happens with two
    incidents at once. There is no load test, no multi-node scheduling test, and
    the control plane is a single pod with SQLite.
-10. **Event scoping is by object name.** Events are filtered to the pods of the
+11. **Event scoping is by object name.** Events are filtered to the pods of the
     current snapshot plus the workload (`collectors/k8s.py:relevant_events`), so
     earlier incidents' pods no longer appear as evidence. Events attached to the
     Deployment object itself are kept regardless of age, so a stale
