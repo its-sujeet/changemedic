@@ -240,6 +240,8 @@ def investigate(
         "done" if ok else "failed",
         f"{len(capsule.list_files())} artefact(s), integrity {'ok' if ok else problems}",
     )
+    _write_report(db, incident)
+    db.commit()
     log.info(
         "incident %s investigated: fault=%s confidence=%s capsule=%s",
         incident.id,
@@ -261,6 +263,35 @@ def investigate_incident(incident_id: str, collector: Collector | None = None) -
         investigate(db, incident, collector=collector)
     finally:
         db.close()
+
+
+def _write_report(db: Session, incident: Incident) -> None:
+    """Keep ``report.md`` in step with the capsule; it is a view, not a source."""
+    if not incident.capsule_path:
+        return
+    from sqlalchemy import select as _select
+
+    from .models import StageEvent
+    from .report import write_report
+
+    rows = db.scalars(
+        _select(StageEvent)
+        .where(StageEvent.incident_id == incident.id)
+        .order_by(StageEvent.stage)
+    )
+    stages = [
+        {"stage": r.stage, "name": r.name, "status": r.status, "detail": r.detail} for r in rows
+    ]
+    try:
+        path = write_report(
+            Path(incident.capsule_path),
+            stages=stages,
+            incident={"status": incident.status, "fault_class": incident.fault_class},
+        )
+    except Exception as exc:  # noqa: BLE001 - a report failure must not lose an incident
+        log.warning("incident %s: report render failed: %s", incident.id, exc)
+        return
+    incident.report_path = str(path)
 
 
 def capsule_json(incident: Incident) -> dict[str, Any] | None:
@@ -322,6 +353,7 @@ def _record(db: Session, incident: Incident, result: ReproductionResult) -> None
         "done" if result.confirmed else "failed",
         result.detail or result.status,
     )
+    _write_report(db, incident)
     db.commit()
     log.info(
         "incident %s reproduction %s: %s",
@@ -443,6 +475,7 @@ def remediate(
         )
         if capsule:
             record_remediation(capsule, plan, action, verification)
+        _write_report(db, incident)
         db.commit()
         log.info(
             "incident %s remediation %s verified=%s",

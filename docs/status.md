@@ -5,14 +5,14 @@ Last updated: 2026-10-31 01:52 IST
 ## Where the project is
 
 **P0 skeleton**, **P1 ledger + webhooks**, **P2 collectors + capsule** and
-**P3 correlator**, **P4 reproduction** and **P5 remediation + verification** are
-done and verified on a live Minikube cluster. Everything below was observed, not assumed.
+**P3 correlator**, **P4 reproduction**, **P5 remediation + verification** and **P6
+report + promotion gate** are done and verified on a live Minikube cluster. Everything below was observed, not assumed.
 
 ## Verified working
 
 | Check | Result |
 |---|---|
-| `pytest services` | 97 passed |
+| `pytest services` | 109 passed |
 | `ruff check .` | clean |
 | `helm lint` both charts | pass |
 | `helm template` for S1–S5 overlays | pass |
@@ -28,6 +28,9 @@ done and verified on a live Minikube cluster. Everything below was observed, not
 | **P5 full loop (S3)** | alert → investigated (0.91) → reproduced → `awaiting_approval` → `POST /apply` → helm rollback to rev 18 → stage 8 `verified=true`, incident `resolved` |
 | **P5 ledger after remediation** | failing rev 19 marked `failed`, rollback recorded as rev 18 by `changemedic/helm` with values + manifest |
 | **P5 no CI conflict** | the next `ci-deploy.sh` after a `changemedic/helm` rollback succeeds (rev 21) |
+| **P6 report** | `GET /incidents/<id>/report` renders the whole capsule as Markdown; `report.md` is written by the pipeline and covered by the seal |
+| **P6 gate (real capsule)** | `./scripts/gate.sh` on the S3 capsule → `gate: open` (5 checks pass) |
+| **P6 gate (blocks)** | the same capsule with `verification.verified=false` → `gate: blocked`, exit 1; an incident with no hypothesis → blocked |
 | **S5 code regression** | pods Ready at v1.1.0, `/charge` 500, `replay.py` 100% error → fail |
 | **S5 after `scripts/heal.sh`** | `replay.py` 0% error → pass (fix proven) |
 | **S1/S2/S4** | image pull, crash loop, zero ready endpoints all reproduced as designed |
@@ -50,6 +53,7 @@ rows → `BackgroundTasks` runs `pipeline.investigate_incident`:
 | 6 reproduce | isolated namespace, re-apply the captured manifest, assert the same fault class | `reproduce.py` |
 | 7 remediate | policy decision → bounded action → ledger row | `remediation.py` |
 | 8 verify | polls for the fault signature (and replays traffic when applicable) | `remediation.py` |
+| report | renders the capsule to `report.md`, also served at `GET /incidents/{id}/report` | `report.py` |
 
 The change set compares *rendered Helm values captured at deploy time*, so a
 hypothesis can name the field that moved rather than the symptom. Fields that
@@ -147,19 +151,36 @@ Remaining gap: `auto_revert_on_failed_verification` is parsed but not acted on,
 and `code_regression` verification uses the signature only — the replay hook is
 in place (`replay.py`) but only exercised when a plan carries a replay spec.
 
-## Next step: P6 — CI gate and the report
+## P6 — report and promotion gate (done)
 
-1. `.github/workflows`: a `gate` job that fails the pipeline when the capsule for
-   the deployed revision has `verification.verified=false`, and a `promote` job
-   that only runs on a verified capsule.
-2. `report.py`: Markdown/HTML incident report from the capsule — timeline,
-   change set, hypothesis + evidence refs, reproduction outcome, action, and
-   verification. This is what the UI and the CI comment will render.
-3. `docs/capsule-schema.md` update: `reproduction` and `verification` blocks are
-   now written, not reserved.
+1. `report.py` renders a capsule to Markdown: verdict line, timeline, deployments,
+   field-level change set (edits separated from chart defaults), evidence table,
+   ranked hypotheses with their evidence refs, reproduction, remediation,
+   verification, and the integrity check. It is pure over the capsule directory,
+   so the API, the CLI and CI print the same document.
+2. `GET /incidents/{id}/report` serves it as `text/markdown`; the pipeline writes
+   `report.md` into the capsule after stages 5, 6 and 8 and re-seals.
+3. `changemedic/gate.py` + `scripts/gate.sh` decide promotion: capsule readable,
+   `manifest.sha256` verifies, a fault class was established, and the fix was
+   verified. Reproduction is a warning, not a block — some incidents cannot be
+   reproduced, and pretending otherwise would make the gate lie.
+4. CI job `gate` builds two capsules offline (`e2e/capsule_fixture.py`), requires
+   the verified one to pass and the unverified one to be blocked — the gate is
+   tested, not assumed.
 
-Then **P7** (dashboard/Grafana), **P8** (evaluation: replay the five scenarios and
-record detection/reproduction/verification accuracy).
+## Next step: P7 — dashboard and Prometheus
+
+1. `static/index.html`: incident list + detail + report view, polling every 5 s.
+   No framework, one file, served by FastAPI at `/`.
+2. Prometheus collector: `metrics/error_rate.json`, `p95_latency.json`,
+   `restarts.json`, `memory_working_set.json` — this is what makes the
+   `code_regression` rule fire from live data instead of only from a replay, and
+   it closes the S5 gap in the correlator.
+3. Grafana dashboard JSON for the demo workload (requests, error rate, restarts)
+   so the fault is visible while the scenario runs.
+
+Then **P8** (evaluation: run S1-S5 end to end, record detection class, confidence,
+reproduction outcome, remediation action and verification result in a table).
 
 ## Environment notes
 

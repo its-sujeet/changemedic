@@ -27,6 +27,8 @@ Three properties make that defensible:
 | Reproduction | `cm-repro-<id>` namespace: quota, limit range, deny-ingress, TTL, manifest replay | `changemedic/reproduce.py` |
 | Replay | Shared `/charge` load generator used by reproduction and verification | `changemedic/replay.py` |
 | Remediation | Policy decision → bounded action (helm rollback / manifest apply / resource restore) → ledger row | `changemedic/remediation.py` |
+| Report | Capsule → Markdown (also served at `GET /incidents/{id}/report`) | `changemedic/report.py` |
+| Promotion gate | Integrity + fault class + verified fix; exit 1 when blocked | `changemedic/gate.py`, `scripts/gate.sh` |
 | Repro runner | Creates `cm-repro-<id>`, installs the failing revision, replays traffic, asserts failure, cleans up | `changemedic/repro/` *(P4)* |
 | Remediation | Policy-selected actions, human approval, ledger bookkeeping | `changemedic/remediation.py` |
 | Reporter | Markdown/HTML/JSON report | `changemedic/report/` *(P3)* |
@@ -108,6 +110,6 @@ failure) could escape the blast radius. Out of scope; documented.
 | P3 correlator + report | correlator + change set **done**; Markdown/HTML report generator pending |
 | P4 reproduction | **done** — isolated namespace, manifest replay, fault-signature assertion |
 | P5 remediation + verification | **done** — policy → action → ledger → verification |
-| P6 CI gate | workflow exists; gate job pending |
+| P6 report + CI gate | **done** — `report.py`, `changemedic.gate`, CI `gate` job |
 | P7 UI + Grafana | |
 | P8 evaluation | |

@@ -17,8 +17,8 @@ STAGES: list[tuple[int, str]] = [
     (4, "hypothesize"),
     (5, "capsule"),
     (6, "reproduce"),
-    (7, "remediate_verify"),
-    (8, "report"),
+    (7, "remediate"),
+    (8, "verify"),
 ]
 
 STAGE_NAMES = dict(STAGES)

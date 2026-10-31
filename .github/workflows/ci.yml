@@ -60,6 +60,32 @@ jobs:
           done
           helm template changemedic deploy/charts/changemedic -n changemedic > /dev/null
 
+  gate:
+    name: capsule gate
+    runs-on: ubuntu-latest
+    needs: [test]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r services/changemedic-api/requirements.txt
+      - name: Build capsules to judge
+        run: python e2e/capsule_fixture.py --out "$RUNNER_TEMP/capsules"
+      - name: A verified capsule must be promotable
+        run: ./scripts/gate.sh "$RUNNER_TEMP/capsules/inc-20261030-200307-8d81"
+      - name: An unverified capsule must be blocked
+        run: |
+          if ./scripts/gate.sh "$RUNNER_TEMP/capsules/inc-20261030-200308-aaaa"; then
+            echo "::error::gate opened a capsule with an unverified fix"
+            exit 1
+          fi
+          echo "gate correctly blocked the unverified capsule"
+
   build:
     name: build ${{ matrix.name }}
     runs-on: ubuntu-latest

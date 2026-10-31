@@ -89,3 +89,18 @@ def test_reproduce_requires_a_fault_class(client):
     r = client.post(f"/incidents/{incident_id}/reproduce")
     assert r.status_code == 409
     assert "fault class" in r.json()["detail"]
+
+
+def test_report_endpoint_returns_markdown(client):
+    incident_id = client.post("/incidents", json={"title": "report check"}).json()["id"]
+    response = client.get(f"/incidents/{incident_id}/report")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/markdown")
+    body = response.text
+    assert f"# Incident {incident_id}" in body
+    assert "## Evidence integrity" in body
+    assert "**verified**" in body
+
+
+def test_report_endpoint_404_without_a_capsule(client):
+    assert client.get("/incidents/inc-nope/report").status_code == 404

@@ -106,6 +106,8 @@ class IncidentOut(BaseModel):
     trigger_source: str
     alert_name: str
     verified: bool
+    capsule_path: str = ""
+    report_path: str = ""
     created_at: datetime
     updated_at: datetime
 

@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from fastapi.responses import PlainTextResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -20,6 +21,7 @@ from ..pipeline import (
     remediate_incident,
     reproduce_incident,
 )
+from ..report import render_markdown
 from ..reproduce import reproduction_namespace
 from ..schemas import DeploymentOut, IncidentCreate, IncidentDetail, IncidentOut, StageOut
 
@@ -140,6 +142,30 @@ def apply_proposal(
         )
     background.add_task(remediate_incident, incident.id, approved=True)
     return {"incident_id": incident.id, "status": "remediation_queued", "approved": True}
+
+
+@router.get("/{incident_id}/report")
+def report(incident_id: str, db: Session = Depends(get_db)) -> PlainTextResponse:
+    """The capsule as Markdown — the same view CI and the UI show."""
+    incident = _get(db, incident_id)
+    if not incident.capsule_path:
+        raise HTTPException(status_code=404, detail="capsule not built yet")
+    stages = list(
+        db.scalars(
+            select(StageEvent)
+            .where(StageEvent.incident_id == incident.id)
+            .order_by(StageEvent.stage)
+        )
+    )
+    text = render_markdown(
+        Path(incident.capsule_path),
+        stages=[
+            {"stage": s.stage, "name": s.name, "status": s.status, "detail": s.detail}
+            for s in stages
+        ],
+        incident={"status": incident.status, "fault_class": incident.fault_class},
+    )
+    return PlainTextResponse(text, media_type="text/markdown; charset=utf-8")
 
 
 @router.post("/{incident_id}/investigate", status_code=202)
