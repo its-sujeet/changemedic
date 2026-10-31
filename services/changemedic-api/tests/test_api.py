@@ -120,3 +120,29 @@ def test_api_summary_survives_the_dashboard(client):
     payload = client.get("/api").json()
     assert payload["service"] == "changemedic"
     assert "/incidents" in payload["endpoints"]
+
+
+def test_capsule_archive_carries_its_own_manifest(client):
+    """Evidence has to travel: one file, verifiable without this service."""
+    import io
+    import tarfile
+
+    incident_id = client.post("/incidents", json={"title": "archive check"}).json()["id"]
+    response = client.get(f"/incidents/{incident_id}/capsule.tar.gz")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/gzip"
+    assert f'{incident_id}.tar.gz' in response.headers["content-disposition"]
+
+    with tarfile.open(fileobj=io.BytesIO(response.content), mode="r:gz") as archive:
+        names = archive.getnames()
+        assert f"{incident_id}/manifest.sha256" in names
+        assert f"{incident_id}/capsule.json" in names
+        assert f"{incident_id}/summary.json" in names
+        # Every entry is prefixed with the incident id, so unpacking cannot
+        # scatter files into the recipient's working directory.
+        assert all(name.startswith(f"{incident_id}/") for name in names)
+
+
+def test_capsule_archive_404_without_a_capsule(client):
+    assert client.get("/incidents/inc-nope/capsule.tar.gz").status_code == 404

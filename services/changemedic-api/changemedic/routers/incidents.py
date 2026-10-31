@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import io
 import json
+import tarfile
 from pathlib import Path
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import PlainTextResponse, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -166,6 +168,36 @@ def report(incident_id: str, db: Session = Depends(get_db)) -> PlainTextResponse
         incident={"status": incident.status, "fault_class": incident.fault_class},
     )
     return PlainTextResponse(text, media_type="text/markdown; charset=utf-8")
+
+
+@router.get("/{incident_id}/capsule.tar.gz")
+def capsule_archive(incident_id: str, db: Session = Depends(get_db)) -> Response:
+    """The capsule as one file a reviewer can check offline.
+
+    ``manifest.sha256`` travels inside the archive, so the recipient verifies the
+    evidence with ``sha256sum -c`` and does not have to trust this service. Entry
+    names are relative to the incident id and the archive is written from the
+    files on disk only — nothing is recomputed at download time.
+    """
+    incident = _get(db, incident_id)
+    if not incident.capsule_path:
+        raise HTTPException(status_code=404, detail="capsule not built yet")
+    root = Path(incident.capsule_path)
+    if not root.is_dir():
+        raise HTTPException(status_code=410, detail="capsule directory is gone")
+
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+        for path in sorted(root.rglob("*")):
+            if path.is_file():
+                archive.add(path, arcname=f"{incident_id}/{path.relative_to(root)}")
+    return Response(
+        buffer.getvalue(),
+        media_type="application/gzip",
+        headers={
+            "content-disposition": f'attachment; filename="{incident_id}.tar.gz"',
+        },
+    )
 
 
 @router.post("/{incident_id}/investigate", status_code=202)

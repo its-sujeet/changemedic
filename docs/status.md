@@ -14,7 +14,7 @@ assumed; `docs/evaluation.md` holds the five-scenario run.
 
 | Check | Result |
 |---|---|
-| `pytest services` | 139 passed |
+| `pytest services` | 141 passed |
 | `ruff check .` | clean |
 | `helm lint` both charts | pass |
 | `helm template` for S1–S5 overlays | pass |
@@ -41,6 +41,7 @@ assumed; `docs/evaluation.md` holds the five-scenario run.
 | **P8 five scenarios** | S1–S5 each: fault deployed via `ci-deploy.sh` → alert → correct class → reproduction confirmed → checked action → `resolved`, gate open (`docs/evaluation.md`) |
 | **P8 timing** | detection ≤3 s after the webhook (poll floor), reproduction 18–24 s, action + verification 6–12 s per incident |
 | **P8 event scoping** | a capsule now cites only the current pods (S1: 1 event ref, was 3 duplicates from earlier incidents) |
+| **P8 capsule archive** | `GET /incidents/{id}/capsule.tar.gz` → 6.2 KB, 20 files, unpacked and `sha256sum -c manifest.sha256` all OK |
 | **S5 code regression** | pods Ready at v1.1.0, `/charge` 500, `replay.py` 100% error → fail |
 | **S5 after `scripts/heal.sh`** | `replay.py` 0% error → pass (fix proven) |
 | **S1/S2/S4** | image pull, crash loop, zero ready endpoints all reproduced as designed |
@@ -259,10 +260,9 @@ without opening `remediation.json`.
 Everything the report needs exists; what is left is presentation. Remaining
 polish, in order of value:
 
-1. A short demo script (`docs/demo.md`): cluster up, break S5, watch the console
-   move, approve, show the capsule + gate. One page, no prose.
-2. Package the capsule as a single downloadable archive (`GET
-   /incidents/{id}/capsule.tar.gz`) so evidence travels off the box.
+1. ~~Demo script~~ — `docs/demo.md`.
+2. ~~Capsule archive~~ — `GET /incidents/{id}/capsule.tar.gz`, verified by
+   downloading, unpacking and running `sha256sum -c manifest.sha256`.
 3. EKS smoke test with `deploy/eks/cluster.yaml` — the run that proves "any
    kubeconfig cluster", not just Minikube. Images are already CI-pushed to GHCR.
 

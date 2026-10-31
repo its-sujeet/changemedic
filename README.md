@@ -36,7 +36,7 @@ manual and slow. ChangeMedic automates that path and, critically, produces
 | `deploy/eks/` | `eksctl` cluster config for the EKS run (later) |
 | `scripts/` | Cluster up/down, install, local dev, promotion gate, evaluation |
 | `e2e/` | Traffic replay + scenario assertions |
-| `docs/` | Architecture, capsule schema, evaluation results, status |
+| `docs/` | Architecture, capsule schema, evaluation results, demo script, status |
 
 ## Quickstart (Minikube)
 
@@ -49,7 +49,8 @@ manual and slow. ChangeMedic automates that path and, critically, produces
 
 The console is at `http://localhost:8080/`: incident list, stage timeline,
 ranked hypotheses with their evidence references, the live traffic measurement,
-reproduction and remediation, and the rendered capsule report.
+reproduction and remediation, and the rendered capsule report. `docs/demo.md` is
+a ten-minute script for showing it.
 
 Then break it:
 

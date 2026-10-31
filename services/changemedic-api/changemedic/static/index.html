@@ -52,7 +52,12 @@
   td.num { text-align: right; font-variant-numeric: tabular-nums; }
   code, .mono { background: #0b1017; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: 12px; }
   pre { background: #0b1017; border: 1px solid var(--line); border-radius: 6px; padding: 14px; overflow: auto; font-size: 12.5px; }
-  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; align-items: center; }
+  .actions a {
+    background: var(--panel-2); color: var(--fg); border: 1px solid var(--line);
+    border-radius: 6px; padding: 6px 12px; font-size: 12.5px; text-decoration: none;
+  }
+  .actions a:hover { border-color: var(--accent); color: var(--accent); }
   button {
     background: var(--panel-2); color: var(--fg); border: 1px solid var(--line);
     border-radius: 6px; padding: 6px 12px; font: inherit; font-size: 12.5px; cursor: pointer;
@@ -367,6 +372,10 @@ async function renderDetail(detail) {
   buttons.remediate.disabled = !detail.fault_class || detail.status === "resolved";
   buttons.approve.disabled = !["awaiting_approval", "verification_failed", "reproduced"].includes(detail.status);
   Object.values(buttons).forEach((b) => actions.append(b));
+  const download = el("a", null, "capsule .tar.gz");
+  download.href = "/incidents/" + detail.id + "/capsule.tar.gz";
+  download.title = "download the sealed capsule (verifies with manifest.sha256)";
+  if (detail.capsule_path) actions.append(download);
 
   const tabs = el("div", "tabs");
   for (const [key, label] of [["overview", "overview"], ["report", "report"]]) {

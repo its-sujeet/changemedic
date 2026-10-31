@@ -1,0 +1,167 @@
+# Demo — ten minutes, one incident
+
+Everything below is what the system prints; nothing is staged. If a command
+fails, the demo is the failure — that is the point of an evidence system.
+
+## Before the clock starts
+
+```bash
+./scripts/cluster-up.sh          # minikube profile "changemedic"
+./scripts/build-images.sh        # three images, loaded into the node
+./scripts/install.sh             # demo namespace + ChangeMedic (assist mode)
+
+kubectl -n changemedic port-forward svc/changemedic 8080:80   # console + API
+open http://localhost:8080/
+```
+
+The console should show a healthy `payments-api` deployment and an empty or
+short incident list. The `mode=assist` badge in the header is the policy mode:
+`auto` actions run, `approve` actions wait for a human.
+
+## 1. Break it (30 s)
+
+```bash
+./scripts/ci-deploy.sh -f deploy/scenarios/_downtime.yaml \
+                       -f deploy/scenarios/s5-code-regression.yaml
+
+kubectl -n demo get pods -l app.kubernetes.io/name=payments-api
+# NAME                          READY   STATUS    RESTARTS   AGE
+# payments-api-6d5999b5dc-7bjzf  1/1    Running   0          9s
+
+kubectl -n demo port-forward svc/payments-api 18081:80 &
+curl -s -o /dev/null -w '%{http_code}\n' -X POST localhost:18081/charge \
+  -H 'content-type: application/json' -d '{"amount":5000,"currency":"USD"}'
+# 500
+```
+
+Say this out loud: **the pods are Ready, there are no restarts, no warning
+events, and the service has endpoints.** Every dashboard says green. The only
+thing wrong is the traffic.
+
+## 2. Alert (10 s)
+
+On a cluster with Prometheus this arrives on its own (`deploy/monitoring/
+prometheus-rules.yaml`, `HighErrorRate`, `for: 2m`). Without one, send the same
+payload Alertmanager would:
+
+```bash
+curl -s -X POST localhost:8080/webhooks/alertmanager -H 'content-type: application/json' -d '{
+  "version": "4", "status": "firing",
+  "alerts": [{
+    "status": "firing",
+    "labels": {"alertname": "HighErrorRate", "severity": "critical",
+               "service": "payments-api", "namespace": "demo"},
+    "annotations": {"summary": "More than 20% of requests are failing"},
+    "fingerprint": "demo-s5"
+  }]}'
+# {"created": ["inc-…"], "deduped": [], "firing": 1}
+```
+
+## 3. Investigate (5 s, no clicks)
+
+The console selects the new incident. Point at the stages:
+
+| | |
+|---|---|
+| 2 collect | 1 pod, 15 events, 0 restarts — and `metrics: probe` |
+| 3 correlate | 3 fields changed: `image.tag 1.0.0 → 1.1.0` |
+| 4 hypothesize | `code_regression (0.78)` |
+| 5 capsule | 20 artefacts, integrity ok |
+
+Then the hypothesis itself, with its evidence: *Pods are Ready but 100% of
+replayed requests fail; the cluster looks healthy* — `[metrics/error_rate.json]`
+`[summary.json#pods_ready]` `[changeset.json#image_changed]`.
+
+If someone asks "how do you know 100%?" — click the metrics table: 20 requests,
+20 errors, `source=probe`. If they ask "why not Prometheus?" — because this
+cluster has none, and the probe is the same measurement stage 8 will use.
+
+## 4. Reproduce (20 s)
+
+Click **reproduce**. Stage 6 replays the *captured* manifest in
+`cm-repro-<incident>`, isolated by quota, limitrange and a deny-all
+NetworkPolicy, and waits 15 s before judging so a fresh NotReady pod cannot be
+mistaken for the fault.
+
+```
+6 reproduce  done   code_regression reproduced in cm-repro-20261031-032209-5716
+```
+
+The namespace is deleted afterwards; the outcome is in `reproduction.json`.
+
+## 5. Fix (10 s + approval)
+
+Click **remediate**. Policy says `code_regression → rollback_release,
+autonomy: approve`, so nothing happens yet:
+
+```
+7 remediate  pending  proposed rollback_release (policy autonomy=approve …)
+```
+
+Click **approve & apply**. Helm rolls the release back, then stage 8 re-measures
+the same 20 requests:
+
+```
+7 remediate  done  rollback_release via helm: helm rollback payments-api -> revision 72
+8 verify     done  pods Ready and 0% of 20 replayed request(s) fail (probe measurement)
+```
+
+Note what stage 8 did **not** do: it did not read readiness. Readiness was true
+while every request failed, so certifying the fix from it would be circular.
+
+## 6. Prove it (60 s)
+
+**The report** — the report tab, or:
+
+```bash
+curl -s localhost:8080/incidents/<id>/report | head -40
+```
+
+**The gate** — may this capsule ship?
+
+```bash
+./scripts/gate.sh /tmp/cmdev2/capsules/<id>
+#   [PASS] capsule.json readable: version 1
+#   [PASS] evidence integrity: manifest.sha256 verified
+#   [PASS] fault class established: code_regression (0.78)
+#   [PASS] fault reproduced: code_regression reproduced in cm-repro-…
+#   [PASS] fix verified: verified
+# gate: open
+```
+
+**The capsule** — one file, verifiable without this service:
+
+```bash
+curl -sO localhost:8080/incidents/<id>/capsule.tar.gz
+tar -xzf <id>.tar.gz -C /tmp && cd /tmp/<id> && sha256sum -c manifest.sha256
+# report.md: OK … verify/metrics.json: OK
+```
+
+## 7. Optional: the auto path (30 s)
+
+S1 shows a policy class that does not wait for a human, because restoring a
+known-good image is reversible:
+
+```bash
+./scripts/ci-deploy.sh -f deploy/scenarios/_downtime.yaml \
+                       -f deploy/scenarios/s1-image-pull.yaml
+curl -s -X POST localhost:8080/webhooks/alertmanager -H 'content-type: application/json' \
+  -d '{"version":"4","status":"firing","alerts":[{"status":"firing",
+       "labels":{"alertname":"ImagePullFailing","severity":"critical",
+                 "service":"payments-api","namespace":"demo"},
+       "fingerprint":"demo-s1"}]}'
+```
+
+No approval button appears: `image_pull → revert_image, autonomy: auto` runs
+immediately, and stage 8 still has to observe a healthy workload before the
+incident is called resolved. Roughly 30 s from alert to gate.
+
+## Reset between runs
+
+```bash
+./scripts/ci-deploy.sh            # healthy release (chart defaults)
+./scripts/gate.sh …               # nothing to reset: every capsule is immutable
+```
+
+If a demo run ends mid-way, `./scripts/heal.sh` rolls the workload back by hand;
+the ledger records the rollback on the next deploy.

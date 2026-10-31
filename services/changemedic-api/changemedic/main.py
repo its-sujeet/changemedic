@@ -66,7 +66,14 @@ def create_app() -> FastAPI:
             "version": settings.version,
             "mode": settings.mode,
             "docs": "/docs",
-            "endpoints": ["/healthz", "/incidents", "/webhooks/deploy", "/webhooks/alertmanager"],
+            "endpoints": [
+                "/healthz",
+                "/incidents",
+                "/incidents/{id}/report",
+                "/incidents/{id}/capsule.tar.gz",
+                "/webhooks/deploy",
+                "/webhooks/alertmanager",
+            ],
         }
 
     return app
