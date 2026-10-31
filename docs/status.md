@@ -1,18 +1,19 @@
 # Status / resume note
 
-Last updated: 2026-10-31 01:52 IST
+Last updated: 2026-10-31 02:30 IST
 
 ## Where the project is
 
 **P0 skeleton**, **P1 ledger + webhooks**, **P2 collectors + capsule** and
-**P3 correlator**, **P4 reproduction**, **P5 remediation + verification** and **P6
-report + promotion gate** are done and verified on a live Minikube cluster. Everything below was observed, not assumed.
+**P3 correlator**, **P4 reproduction**, **P5 remediation + verification**, **P6
+report + promotion gate** and **P7 metrics + console** are done and verified on a
+live Minikube cluster. Everything below was observed, not assumed.
 
 ## Verified working
 
 | Check | Result |
 |---|---|
-| `pytest services` | 109 passed |
+| `pytest services` | 136 passed |
 | `ruff check .` | clean |
 | `helm lint` both charts | pass |
 | `helm template` for S1–S5 overlays | pass |
@@ -24,13 +25,18 @@ report + promotion gate** are done and verified on a live Minikube cluster. Ever
 | **P3 hypothesis wording** | "Container killed for exceeding its memory limit after 2 resource edits: limits.memory 256Mi -> 32Mi; …" |
 | **P3 capsule** | 10 artefacts, `verify-capsule.sh` → `OK … 10 files verified` |
 | **P4 reproduction (S3)** | `cm-repro-<id>` created, failing revision re-applied, `OOMKilled` seen in 6 s, namespace deleted, capsule `reproduction.status=confirmed`, 11 files verified |
-| **P4 replay path** | `_service_url` + `replay_charge` through a `kubectl port-forward`: 10/10 requests, 0 errors against the healthy revision |
+| **P4 replay path** | `service_url` + `replay_charge` through a `kubectl port-forward`: 10/10 requests, 0 errors against the healthy revision |
 | **P5 full loop (S3)** | alert → investigated (0.91) → reproduced → `awaiting_approval` → `POST /apply` → helm rollback to rev 18 → stage 8 `verified=true`, incident `resolved` |
 | **P5 ledger after remediation** | failing rev 19 marked `failed`, rollback recorded as rev 18 by `changemedic/helm` with values + manifest |
 | **P5 no CI conflict** | the next `ci-deploy.sh` after a `changemedic/helm` rollback succeeds (rev 21) |
 | **P6 report** | `GET /incidents/<id>/report` renders the whole capsule as Markdown; `report.md` is written by the pipeline and covered by the seal |
 | **P6 gate (real capsule)** | `./scripts/gate.sh` on the S3 capsule → `gate: open` (5 checks pass) |
 | **P6 gate (blocks)** | the same capsule with `verification.verified=false` → `gate: blocked`, exit 1; an incident with no hypothesis → blocked |
+| **P7 dashboard** | `GET /` serves the console (no CDN, no build step): list, timeline, hypotheses with evidence refs, metrics, reproduction, remediation, rendered report |
+| **P7 metrics (probe)** | S5 run: stage 2 replayed 20 requests, measured `error_rate=1.0`, wrote `metrics/error_rate.json` (`source=probe`), p95 55 ms |
+| **P7 live code_regression** | alert → `code_regression` (0.78) from live traffic alone, evidence `metrics/error_rate.json` + `changeset.json#image_changed` |
+| **P7 traffic verification** | stage 8 after the rollback: "pods Ready and 0% of 20 replayed request(s) fail (probe measurement)", `verify/metrics.json` sealed |
+| **P7 S5 full loop** | alert → investigate (0.78) → reproduce (confirmed) → `awaiting_approval` → apply → rollback to rev 22 → `resolved`, `verified=true`, gate `open` |
 | **S5 code regression** | pods Ready at v1.1.0, `/charge` 500, `replay.py` 100% error → fail |
 | **S5 after `scripts/heal.sh`** | `replay.py` 0% error → pass (fix proven) |
 | **S1/S2/S4** | image pull, crash loop, zero ready endpoints all reproduced as designed |
@@ -46,13 +52,14 @@ rows → `BackgroundTasks` runs `pipeline.investigate_incident`:
 | Stage | What it does | Where |
 |---|---|---|
 | 1 trigger | records source, alert name, fingerprint | `routers/webhooks.py` |
-| 2 collect | pods, events, deployments, logs (`--previous` + current) | `pipeline.default_collector` |
+| 2 collect | pods, events, deployments, logs (`--previous` + current), **live traffic metrics** | `pipeline.default_collector`, `metrics.py` |
 | 3 correlate | diffs rendered values, last-good vs current revision | `changeset.build_change_set` |
 | 4 hypothesize | 5 fault-class rules, ranked, each with capsule refs | `correlate.correlate` |
 | 5 capsule | writes `data/capsules/<id>/` + `manifest.sha256`, verifies | `collectors/capsule.py` |
 | 6 reproduce | isolated namespace, re-apply the captured manifest, assert the same fault class | `reproduce.py` |
 | 7 remediate | policy decision → bounded action → ledger row | `remediation.py` |
-| 8 verify | polls for the fault signature (and replays traffic when applicable) | `remediation.py` |
+| 8 verify | polls for the fault signature; re-measures traffic for a `code_regression` | `remediation.py` |
+| console | incident list, detail, capsule report at `GET /` | `static/index.html` |
 | report | renders the capsule to `report.md`, also served at `GET /incidents/{id}/report` | `report.py` |
 
 The change set compares *rendered Helm values captured at deploy time*, so a
@@ -93,7 +100,23 @@ as `added`/`removed` and never inflate `change_count`.
 8. **The ledger's revision must be the Helm revision** (`helm status -o json`
    `.version`), not the Deployment's `deployment.kubernetes.io/revision`
    annotation. They diverge as soon as a release is rolled back.
-9. **SQLite files are fragile across restarts.** Killing a uvicorn that holds
+9. **`minikube image load <ref>` does not overwrite an existing tag.** The build
+   succeeds, the load reports success, `minikube image ls` even lists the tag —
+   and the node still runs the old image, so a rebuild looks applied while the
+   pod serves the previous build. `build-images.sh` now `docker save`s to a tar
+   and loads that, which does replace the tag.
+10. **A reproduction namespace always starts NotReady.** Judging the re-applied
+   revision after two 3 s polls called every S5 reproduction a
+   `readiness_failure` before the readiness probe's initial delay had passed.
+   `ReproductionPlan.settle_seconds` (15 s, above
+   `initialDelay + period x failureThreshold`) now gates *any* verdict.
+11. **The browser reads a naive datetime as local time.** The API serialises
+   `2026-10-31T02:17:53` with no zone, so IST read it as 6 h old. The console
+   appends `Z` when a timestamp carries no offset.
+12. **Verifying a code regression from readiness is circular.** Readiness was
+   true while every request failed. Stage 8 now re-measures traffic for
+   `code_regression` and refuses to certify without a measurement.
+13. **SQLite files are fragile across restarts.** Killing a uvicorn that holds
    `cm.db` and deleting the file underneath leaves the old process writing to a
    deleted inode; the replacement then fails to bind `:8080` and you debug the
    wrong process. Kill the listener, then start.
@@ -168,27 +191,54 @@ in place (`replay.py`) but only exercised when a plan carries a replay spec.
    the verified one to pass and the unverified one to be blocked — the gate is
    tested, not assumed.
 
-## Next step: P7 — dashboard and Prometheus
+## P7 — metrics and console (done)
 
-1. `static/index.html`: incident list + detail + report view, polling every 5 s.
-   No framework, one file, served by FastAPI at `/`.
-2. Prometheus collector: `metrics/error_rate.json`, `p95_latency.json`,
-   `restarts.json`, `memory_working_set.json` — this is what makes the
-   `code_regression` rule fire from live data instead of only from a replay, and
-   it closes the S5 gap in the correlator.
-3. Grafana dashboard JSON for the demo workload (requests, error rate, restarts)
-   so the fault is visible while the scenario runs.
+1. `metrics.py` produces the evidence pod state cannot carry, in one shape from
+   two sources: `prometheus` (PromQL over `CM_PROMETHEUS_URL`, a five-minute
+   window of `http_requests_total` / `http_request_duration_seconds` /
+   `container_memory_working_set_bytes`) and `probe` (a bounded replay of 20
+   `POST /charge` requests through the same `service_url` tunnel stages 6 and 8
+   use, so before and after are one measurement). `CM_METRICS_SOURCE` =
+   `auto` | `prometheus` | `probe` | `none`.
+2. The probe is skipped when the pods are not Ready — a replay against a
+   CrashLooping pod describes the rollout, not the code — and when no source can
+   measure, the reading is `source=unavailable` with `error_rate=null`. The
+   `code_regression` rule reads 0 from that, which is correct: a hole in the
+   evidence must not become a hypothesis.
+3. The reading is written as `metrics/error_rate.json`, `p95_latency.json`,
+   `restarts.json`, `memory_working_set.json` and the raw `reading.json`, and
+   summarised in `capsule.json#metrics`. The report, the console and the
+   correlator all read the same numbers; `correlate_capsule` re-derives the
+   hypotheses offline from the capsule alone.
+4. Stage 8 is now honest for traffic faults: `remediation.traffic_verdict`
+   requires `error_rate <= 0.2` re-measured after the action, and refuses to
+   certify when no measurement was possible. The measurement is sealed as
+   `verify/metrics.json`.
+5. The console is one static file served at `/` (`/api` keeps the JSON index):
+   incident list, stage timeline, ranked hypotheses with their evidence refs,
+   the metrics table, reproduction, remediation, and the rendered `report.md`.
+   No framework, no CDN, no build step — it has to work in a closed cluster.
+6. `deploy/monitoring/` carries the `PrometheusRule` set for the five scenarios
+   (with the `service`/`namespace` labels the webhook reads) and a Grafana
+   dashboard for the demo workload. `payments-api` now exports `/metrics` so the
+   Prometheus path has real series; Minikube runs the probe path instead.
 
-Then **P8** (evaluation: run S1-S5 end to end, record detection class, confidence,
-reproduction outcome, remediation action and verification result in a table).
+## Next step: P8 — evaluation
+
+Run S1–S5 end to end against one clean cluster, and record for each: the alert
+that started it, the fault class and confidence the correlator produced, whether
+the reproduction confirmed it, the policy decision, the action, and the stage 8
+verification result. The table goes in `docs/evaluation.md` with the capsule ids
+so every row is checkable, plus the two failure modes worth admitting: what the
+system gets wrong when metrics are unavailable, and the cost of the probe.
 
 ## Environment notes
 
 - Cluster: `minikube -p changemedic` (6 GB / 4 CPU), context `changemedic`.
 - Repo venv: `.venv` (Python 3.12 via uv). `/usr/bin/python3` is 3.14 — do not
   use it for pydantic 2.10.
-- Images built locally and loaded with `minikube image load`; CI pushes the same
-  tags to GHCR.
+- Images are built locally, `docker save`d to a tar and imported into the node by
+  `scripts/build-images.sh`; CI pushes the same tags to GHCR.
 - Local API for manual testing:
   `CM_DATA_DIR=/tmp/cmdev2 CM_DATABASE_URL=sqlite:////tmp/cmdev2/cm.db CM_MODE=assist .venv/bin/uvicorn changemedic.main:app --app-dir services/changemedic-api --port 8080`
 - Local data: `data/` is gitignored; capsules land in `data/capsules/`.

@@ -32,8 +32,9 @@ manual and slow. ChangeMedic automates that path and, critically, produces
 | `deploy/charts/payments-api/` | Helm chart for the demo workload |
 | `deploy/charts/changemedic/` | Helm chart for ChangeMedic itself |
 | `deploy/scenarios/` | Values overlays that seed each fault class |
+| `deploy/monitoring/` | `PrometheusRule` set + Grafana dashboard for the demo workload |
 | `deploy/eks/` | `eksctl` cluster config for the EKS run (later) |
-| `scripts/` | Cluster up/down, install, local dev, evaluation |
+| `scripts/` | Cluster up/down, install, local dev, promotion gate, evaluation |
 | `e2e/` | Traffic replay + scenario assertions |
 | `docs/` | Architecture, capsule schema |
 
@@ -46,12 +47,17 @@ manual and slow. ChangeMedic automates that path and, critically, produces
 ./scripts/dev.sh                     # port-forward UI/API on :8080
 ```
 
+The console is at `http://localhost:8080/`: incident list, stage timeline,
+ranked hypotheses with their evidence references, the live traffic measurement,
+reproduction and remediation, and the rendered capsule report.
+
 Then break it:
 
 ```bash
 ./scripts/break.sh s3-oom           # applies scenario + stop-the-world rollout
 ./scripts/heal.sh                   # helm rollback (the manual equivalent of the fix)
 python e2e/replay.py --base-url http://localhost:8001 --amount 5000   # same test, before/after
+./scripts/gate.sh data/capsules/<incident-id>   # may this capsule ship?
 ```
 
 `scripts/break.sh` applies `deploy/scenarios/<id>.yaml` together with
@@ -81,10 +87,23 @@ package create a pull secret and set `imagePullSecrets` in `values.yaml`.
 Guardrails: allowlisted namespaces, one remediation at a time, verification
 required, automatic revert of a fix that fails verification.
 
+## Where the evidence comes from
+
+| Fault class | Evidence that decides it |
+|---|---|
+| `image_pull`, `crash_loop`, `readiness_failure` | pod state, events, deployment conditions |
+| `oom_killed` | `lastState.terminated.reason`, restart count, the memory edit in the change set |
+| `code_regression` | live traffic: PromQL when the cluster has Prometheus (`CM_PROMETHEUS_URL`), otherwise a bounded replay of 20 requests. No measurement, no hypothesis. |
+
+`CM_METRICS_SOURCE=auto` (default) tries Prometheus and falls back to the probe.
+A `code_regression` is *verified* the same way it was found: stage 8 re-measures
+and refuses to certify a fix it could not measure.
+
 ## Status
 
-Walking skeleton — see `docs/architecture.md` for the 8-stage pipeline and
-`docs/capsule-schema.md` for the capsule contract.
+P0–P7 are implemented and were verified against a live Minikube cluster; see
+`docs/status.md` for what was observed, `docs/architecture.md` for the 8-stage
+pipeline and `docs/capsule-schema.md` for the capsule contract.
 
 ## License
 

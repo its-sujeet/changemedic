@@ -29,9 +29,9 @@ Three properties make that defensible:
 | Remediation | Policy decision → bounded action (helm rollback / manifest apply / resource restore) → ledger row | `changemedic/remediation.py` |
 | Report | Capsule → Markdown (also served at `GET /incidents/{id}/report`) | `changemedic/report.py` |
 | Promotion gate | Integrity + fault class + verified fix; exit 1 when blocked | `changemedic/gate.py`, `scripts/gate.sh` |
-| Repro runner | Creates `cm-repro-<id>`, installs the failing revision, replays traffic, asserts failure, cleans up | `changemedic/repro/` *(P4)* |
-| Remediation | Policy-selected actions, human approval, ledger bookkeeping | `changemedic/remediation.py` |
-| Reporter | Markdown/HTML/JSON report | `changemedic/report/` *(P3)* |
+| Metrics | Live traffic measurement: PromQL, or a bounded probe of the same `/charge` replay stages 6 and 8 use | `changemedic/metrics.py` |
+| Console | Incident list, timeline, hypotheses, metrics, report — one static file, no build step | `changemedic/static/index.html` (served at `/`) |
+| Alert rules | `PrometheusRule` + Grafana dashboard for the demo workload | `deploy/monitoring/` |
 
 ## 3. Pipeline
 
@@ -59,7 +59,7 @@ diffs *current* against *last-good* — which is what turns a 40-line log into
 |---|---|---|
 | `image_pull` | pod condition `ImagePullBackOff`, event `Failed to pull image` | k8s state |
 | `crash_loop` | container state `CrashLoopBackOff`, `lastState.terminated.exitCode` | k8s state |
-| `oom_killed` | `lastState.terminated.reason=OOMKilled`, RSS metric | k8s state + metrics |
+| `oom_killed` | `lastState.terminated.reason=OOMKilled`, restart count | k8s state |
 | `readiness_failure` | 0 ready endpoints, probe 404/503 in logs | k8s state |
 | `code_regression` | 5xx rate up, pods Ready, no config change | **traffic replay** |
 
@@ -111,5 +111,5 @@ failure) could escape the blast radius. Out of scope; documented.
 | P4 reproduction | **done** — isolated namespace, manifest replay, fault-signature assertion |
 | P5 remediation + verification | **done** — policy → action → ledger → verification |
 | P6 report + CI gate | **done** — `report.py`, `changemedic.gate`, CI `gate` job |
-| P7 UI + Grafana | |
+| P7 metrics + console | **done** — `metrics.py`, `/` console, `deploy/monitoring/` |
 | P8 evaluation | |

@@ -24,51 +24,66 @@ data/capsules/<incident_id>/
   remediation.json          # stage 7-8: plan, action, verification
   config/
     env.json                # redacted environment of the first pod
+  metrics/                  # stage 2 live traffic measurement (changemedic/metrics.py)
+    reading.json            # the whole reading: source, error rate, p95, restarts, detail
+    error_rate.json         # cited by the code_regression hypothesis
+    p95_latency.json
+    restarts.json
+    memory_working_set.json
+  verify/
+    metrics.json            # present when stage 8 re-measured a traffic fault
   logs/
     index.json
     <pod>-<current|previous>.log
 ```
 
-Not yet produced: `history/`, `metrics/`, `config/configmap_diff.json`,
-`config/resources_diff.json`, `report.html` — Prometheus and ConfigMap
-collection are P7, and the HTML view is a rendering of `report.md`.
+Not yet produced: `history/`, `config/configmap_diff.json`,
+`config/resources_diff.json`, `report.html` — ConfigMap diffing is P8+ and the
+HTML view is the console rendering `report.md` at `GET /` rather than a file in
+the capsule.
+
+`metrics/reading.json` is the important one. `source` is `prometheus`, `probe`
+or `unavailable`; when it is `unavailable`, `error_rate` is `null` and no
+hypothesis may cite a number. A capsule that says "not measured" is honest; one
+that says "0%" because nothing answered is not.
 
 ## `capsule.json`
+
+The example below is a real capsule (`inc-20261031-021753-7ed9`), trimmed of
+log paths. Fields are only listed once the code writes them.
 
 ```jsonc
 {
   "capsule_version": 1,
-  "incident_id": "inc-20261028-101502-a1b2",
-  "created_at": "2026-10-28T10:15:22Z",
+  "incident_id": "inc-20261031-021753-7ed9",
+  "created_at": "2026-10-31T02:17:53+00:00",
   "severity": "critical",
   "service": "payments-api",
   "namespace": "demo",
 
   "trigger": {
-    "source": "alertmanager",          // alertmanager | deploy | manual
-    "alert": "PaymentsApiDown",
-    "fingerprint": "3f9c...",
-    "at": "2026-10-28T10:15:02Z"
+    "source": "alertmanager",            // alertmanager | deploy | manual
+    "alert": "HighErrorRate",
+    "fingerprint": "s5-p7-verify",
+    "at": "2026-10-31T02:17:53+00:00"
   },
 
-  "deployments": {
+  "deployments": {                        // the pair the investigation saw
     "last_good": {
-      "helm_revision": 7,
-      "image": "ghcr.io/its-sujeet/changemedic-payments-api@sha256:aaa",
-      "chart_version": "0.1.0",
-      "values_hash": "9d1f...",
-      "commit_sha": "9f2c1de",
-      "deployed_at": "2026-10-28T09:41:00Z"
+      "helm_revision": 22,
+      "image": "ghcr.io/its-sujeet/changemedic-payments-api:1.0.0",
+      "chart_version": "",
+      "values_hash": "6445e4eb...",
+      "commit_sha": "",
+      "deployed_at": "2026-10-31T02:15:26.976468"
     },
     "current": {
-      "helm_revision": 8,
+      "helm_revision": 25,
       "image": "ghcr.io/its-sujeet/changemedic-payments-api:1.1.0",
-      "chart_version": "0.1.0",
-      "values_hash": "4b77...",
-      "commit_sha": "41ab77f",
-      "deployed_at": "2026-10-28T10:10:40Z"
-    },
-    "delta_minutes": 4.4
+      "values_hash": "9d1f...",
+      "commit_sha": "8b6d8f3",
+      "deployed_at": "2026-10-31T02:17:40.882144"
+    }
   },
 
   "change_set": {
@@ -76,76 +91,71 @@ collection are P7, and the HTML view is a rendering of `report.md`.
     "config_changed": false,
     "resources_changed": false,
     "probe_changed": false,
-    "changes": [
-      { "field": "image.tag", "from": "1.0.0", "to": "1.1.0" }
-    ]
+    "changes": [                          // everything that differs
+      { "field": "image.tag", "from": "1.0.0", "to": "1.1.0" },
+      { "field": "strategy.rollingUpdate.maxSurge", "from": 1, "to": 0 },
+      { "field": "strategy.rollingUpdate.maxUnavailable", "from": 0, "to": 1 }
+    ],
+    "edited": [ /* the same three: a field present on both sides */ ],
+    "added": [],                          // chart defaults being filled in
+    "removed": [],
+    "change_count": 3,
+    "edited_count": 3,
+    "resource_edits": [],                 // the subset the oom rule cites
+    "delta_minutes": 2.2,
+    "last_good_revision": 22,
+    "current_revision": 25,
+    "commit": "8b6d8f3"
   },
 
-  "evidence": {
-    "logs": [
-      { "pod": "payments-api-6d9f-abcde", "path": "logs/payments-api-6d9f-abcde-current.log", "lines": 812 }
-    ],
-    "events": "events.json",
-    "metrics": {
-      "error_rate": "metrics/error_rate.json",
-      "p95_latency": "metrics/p95_latency.json",
-      "restarts": "metrics/restarts.json",
-      "memory_working_set": "metrics/memory_working_set.json"
-    },
-    "config": {
-      "env_diff": "config/env_diff.json",
-      "configmap_diff": "config/configmap_diff.json",
-      "resources_diff": "config/resources_diff.json"
-    },
-    "history": { "rollout": "history/rollout.json", "helm": "history/helm.json" }
-  },
+  "evidence": {},                         // reserved; artifacts are the evidence
 
   "hypotheses": [
     {
       "rank": 1,
       "fault_class": "code_regression",
       "confidence": 0.78,
-      "statement": "Revision 8 changed only the image; pods are Ready but /charge returns 5xx at 62%",
+      "statement": "Pods are Ready but 100% of replayed requests fail; the cluster looks healthy",
       "evidence": [
-        "changeset.json#changes[0]",
-        "logs/payments-api-6d9f-abcde-current.log:634",
-        "metrics/error_rate.json#window_post_deploy"
+        "metrics/error_rate.json",
+        "summary.json#pods_ready",
+        "changeset.json#image_changed"
       ]
     }
   ],
 
+  "metrics": {                            // stage 2 traffic measurement
+    "source": "probe",                    // prometheus | probe | unavailable
+    "error_rate": 1.0,
+    "requests": 20,
+    "errors": 20,
+    "requests_per_second": null,
+    "p95_ms": 55.0,
+    "restarts": 0,
+    "window_seconds": 0,
+    "detail": "replayed 20 request(s) against payments-api/demo/charge",
+    "artifact": "metrics/reading.json"
+  },
+
   "reproduction": {
-    "status": "reproduced",            // not_attempted | reproduced | not_reproduced | error
-    "namespace": "cm-repro-inc-20261028-101502-a1b2",
-    "scenario": "s5-code-regression",
-    "duration_s": 84,
-    "attempts": 1,
-    "replay": "repro/replay.json",
-    "assertions": [
-      { "name": "error_rate_above_20pct", "expected": true, "actual": true, "pass": true }
-    ]
+    "status": "confirmed",                // confirmed | not_reproduced | error | blocked | not_attempted
+    "confirmed": true,
+    "expected_fault_class": "code_regression",
+    "observed_fault_class": "code_regression",
+    "namespace": "cm-repro-20261031-021753-7ed9",
+    "detail": "code_regression reproduced in cm-repro-20261031-021753-7ed9",
+    "at": "2026-10-31T02:20:11+00:00",
+    "artifact": "reproduction.json"
   },
 
   "verification": {
-    "fix": {
-      "action": "rollback_release",
-      "autonomy": "approve",           // auto | approve
-      "approved_by": "operator",
-      "target_revision": 7
-    },
-    "post_fix": {
-      "replay": "verify/replay.json",
-      "error_rate": 0.0,
-      "regression": { "total": 12, "passed": 12, "failed": 0 }
-    },
-    "verified": true,
-    "reverted_fix": false
+    "verified": true,                     // the only field a gate may trust
+    "status": "verified",                 // verified | failed | pending
+    "at": "2026-10-31T02:23:09+00:00",
+    "artifact": "remediation.json"        // verify/metrics.json for a traffic fault
   },
 
-  "integrity": {
-    "algorithm": "sha256",
-    "manifest": "manifest.sha256"
-  }
+  "integrity": { "algorithm": "sha256", "manifest": "manifest.sha256" }
 }
 ```
 
@@ -164,28 +174,11 @@ collection are P7, and the HTML view is a rendering of `report.md`.
 4. **Secrets never appear in cleartext.** `config/env_diff.json` stores key
    names, value hashes, and a length; keys matching
    `*KEY*|*TOKEN*|*PASSWORD*|*SECRET*|*URL*` are redacted to `"<redacted>"`.
-5. **`verification.verified` is the only field a promotion gate may trust.** It
+5. **A traffic fault is verified by traffic.** `code_regression` can only be
+   confirmed by `verify/metrics.json` showing an error rate under 0.2; stage 8
+   refuses to certify it from readiness alone, because readiness was true while
+   the requests were failing.
+6. **`verification.verified` is the only field a promotion gate may trust.** It
    is set by stage 8 after the fault signature is observed gone (and, when a
    replay spec exists, after the replay passes). `python -m changemedic.gate`
    checks integrity, a fault class, and this flag; `observe` mode never sets it.
-
-## Reproduction and verification blocks
-
-```jsonc
-"reproduction": {
-  "status": "confirmed",              // confirmed | not_reproduced | error | blocked | not_attempted
-  "confirmed": true,
-  "expected_fault_class": "oom_killed",
-  "observed_fault_class": "oom_killed",
-  "namespace": "cm-repro-20261030-200307-8d81",
-  "detail": "oom_killed reproduced in cm-repro-...",
-  "at": "2026-10-30T19:57:19+00:00",
-  "artifact": "reproduction.json"
-},
-"verification": {
-  "verified": true,
-  "status": "verified",               // verified | failed | pending
-  "at": "2026-10-30T20:00:52+00:00",
-  "artifact": "remediation.json"
-}
-```
