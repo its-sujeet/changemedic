@@ -468,3 +468,45 @@ def test_verification_measurement_is_kept_in_the_capsule(tmp_path):
     assert verification["verified"] is True
     ok, problems = capsule.verify()
     assert ok, problems
+
+
+def test_capsule_summarises_the_remediation_without_opening_the_artifact(tmp_path):
+    from changemedic.collectors.capsule import build_capsule
+    from changemedic.remediation import record_remediation
+
+    capsule = build_capsule(
+        incident_id="inc-tv-2",
+        service="payments-api",
+        namespace="demo",
+        severity="critical",
+        trigger={"source": "manual"},
+        root=tmp_path,
+    )
+    plan = RemediationPlan(
+        incident_id="inc-tv-2",
+        action="revert_image",
+        namespace="demo",
+        service="payments-api",
+        release="payments-api",
+        target_revision=27,
+        target_image="ghcr.io/acme/payments:1.0.0",
+        manifest=MANIFEST,
+        reason="policy autonomy=auto",
+        fault_class="image_pull",
+    )
+    record_remediation(
+        capsule,
+        plan,
+        ActionResult("applied", "revert_image", "helm rollback -> 27", "helm"),
+        VerificationResult(verified=True, detail="pods Ready"),
+    )
+
+    summary = json.loads((Path(capsule.root) / "capsule.json").read_text())["remediation"]
+    assert summary["action"] == "revert_image"
+    assert summary["fault_class"] == "image_pull"
+    assert summary["reason"] == "policy autonomy=auto"
+    assert summary["method"] == "helm"
+    assert summary["verified"] is True
+    assert summary["artifact"] == "remediation.json"
+    ok, problems = capsule.verify()
+    assert ok, problems

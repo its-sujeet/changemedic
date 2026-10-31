@@ -220,3 +220,43 @@ def test_summarise_aggregates_the_incident_signals():
     assert summary["restarts_total"] == 3
     assert summary["terminated_reasons"] == ["OOMKilled"]
     assert summary["warning_events"] == 1
+
+
+# -- event scoping ------------------------------------------------------------
+
+
+def test_events_from_pods_that_no_longer_exist_are_dropped():
+    """A namespace's event history belongs to every earlier incident."""
+    from types import SimpleNamespace as NS
+
+    from changemedic.collectors.k8s import relevant_events
+
+    current = NS(metadata=NS(name="payments-api-68dc-aaa"))
+
+    def event(name: str, reason: str):
+        return NS(reason=reason, involved_object=NS(kind="Pod", name=name), type="Warning")
+
+    kept = relevant_events(
+        [
+            event("payments-api-68dc-aaa", "Unhealthy"),
+            event("payments-api-f57f-bbb", "Unhealthy"),  # a ReplicaSet from an earlier run
+            event("payments-api", "ScalingReplicaSet"),
+        ],
+        [current],
+        "payments-api",
+    )
+    assert [e.involved_object.name for e in kept] == ["payments-api-68dc-aaa", "payments-api"]
+
+
+def test_identical_events_are_cited_once():
+    from changemedic.collectors.k8s import event_digest
+
+    rows = event_digest(
+        [
+            Event(reason="Failed", message="pull failed", last_timestamp=NOW),
+            Event(reason="Failed", message="pull failed", last_timestamp=NOW),
+            Event(reason="Failed", message="pull failed", count=7, last_timestamp=NOW),
+        ]
+    )
+    assert len(rows) == 1
+    assert rows[0]["count"] == 7

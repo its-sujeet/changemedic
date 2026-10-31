@@ -36,7 +36,7 @@ manual and slow. ChangeMedic automates that path and, critically, produces
 | `deploy/eks/` | `eksctl` cluster config for the EKS run (later) |
 | `scripts/` | Cluster up/down, install, local dev, promotion gate, evaluation |
 | `e2e/` | Traffic replay + scenario assertions |
-| `docs/` | Architecture, capsule schema |
+| `docs/` | Architecture, capsule schema, evaluation results, status |
 
 ## Quickstart (Minikube)
 
@@ -99,11 +99,29 @@ required, automatic revert of a fix that fails verification.
 A `code_regression` is *verified* the same way it was found: stage 8 re-measures
 and refuses to certify a fix it could not measure.
 
+## Results
+
+Five scenarios, run end to end on Minikube (`docs/evaluation.md` has the capsule
+ids, timings and limitations):
+
+| Scenario | Detected | Reproduced | Action (policy) | Verified |
+|---|---|---|---|---|
+| S1 image tag does not exist | `image_pull` 0.92 | confirmed | `revert_image` (auto) | 28 s total |
+| S2 entrypoint exits 1 | `crash_loop` 0.74 | confirmed | `rollback_release` (approve) | 39 s total |
+| S3 memory limit 32Mi | `oom_killed` 0.91 | confirmed | `patch_resources` (approve) | 33 s total |
+| S4 readiness path missing | `readiness_failure` 0.71 | confirmed | `rollback_release` (approve) | 27 s total |
+| S5 fee regression in v1.1.0 | `code_regression` 0.78 | confirmed | `rollback_release` (approve) | 30 s total |
+
+Every scenario ended `resolved`, `verification.verified=true`, gate open, with a
+sealed capsule of 18–20 artifacts.
+
 ## Status
 
-P0–P7 are implemented and were verified against a live Minikube cluster; see
-`docs/status.md` for what was observed, `docs/architecture.md` for the 8-stage
-pipeline and `docs/capsule-schema.md` for the capsule contract.
+P0–P8 are implemented and were verified against a live Minikube cluster; see
+`docs/evaluation.md` for the five-scenario run (S1–S5: detected class, confidence,
+reproduction, policy, action, verification, gate), `docs/status.md` for what was
+observed, `docs/architecture.md` for the 8-stage pipeline and
+`docs/capsule-schema.md` for the capsule contract.
 
 ## License
 

@@ -506,6 +506,21 @@ def record_remediation(
 
     path = capsule.path("capsule.json")
     document = json.loads(path.read_text())
+    # A compact summary next to `reproduction`, so the API, the console and a
+    # reviewer get the decision/action/verdict without opening remediation.json.
+    # Derived only: the artifact stays the source of truth.
+    document["remediation"] = {
+        "action": plan.action,
+        "fault_class": plan.fault_class,
+        "reason": plan.reason,
+        "target_revision": plan.target_revision,
+        "status": action.status if action is not None else "proposed",
+        "detail": action.detail if action is not None else "",
+        "method": action.method if action is not None else "",
+        "verified": bool(verification.verified) if verification else False,
+        "verification": verification.detail if verification else "",
+        "artifact": "remediation.json",
+    }
     document["verification"] = {
         "verified": bool(verification.verified) if verification else False,
         "status": (

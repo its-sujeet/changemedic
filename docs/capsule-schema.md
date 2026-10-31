@@ -5,9 +5,8 @@ reviewer can re-derive every hypothesis without access to the cluster.
 
 ## Directory layout
 
-What is written today (v1, P0-P6). Files marked *later* are the wider design and
-are not produced by any code path yet — the schema keeps them out of the
-contract until they exist.
+What is written today (v1, P0-P8). Anything not listed here is design, not
+contract: the schema only describes files a code path actually produces.
 
 ```
 data/capsules/<incident_id>/
@@ -37,10 +36,10 @@ data/capsules/<incident_id>/
     <pod>-<current|previous>.log
 ```
 
-Not yet produced: `history/`, `config/configmap_diff.json`,
-`config/resources_diff.json`, `report.html` — ConfigMap diffing is P8+ and the
-HTML view is the console rendering `report.md` at `GET /` rather than a file in
-the capsule.
+Not produced, on purpose: `history/` and the `config/*_diff.json` files are in
+the wider design but no stage needs them yet (the change set is computed from
+rendered values, not from ConfigMap diffs), and `report.html` is unnecessary —
+the console renders `report.md` at `GET /`.
 
 `metrics/reading.json` is the important one. `source` is `prometheus`, `probe`
 or `unavailable`; when it is `unavailable`, `error_rate` is `null` and no
@@ -146,6 +145,19 @@ log paths. Fields are only listed once the code writes them.
     "detail": "code_regression reproduced in cm-repro-20261031-021753-7ed9",
     "at": "2026-10-31T02:20:11+00:00",
     "artifact": "reproduction.json"
+  },
+
+  "remediation": {                        // summary; remediation.json is the artifact
+    "action": "rollback_release",
+    "fault_class": "code_regression",
+    "reason": "policy autonomy=approve (mode=assist requires a human)",
+    "target_revision": 22,
+    "status": "applied",                  // proposed | applied | skipped | error
+    "detail": "helm rollback payments-api -> revision 22",
+    "method": "helm",
+    "verified": true,
+    "verification": "pods Ready and 0% of 20 replayed request(s) fail (probe measurement)",
+    "artifact": "remediation.json"
   },
 
   "verification": {

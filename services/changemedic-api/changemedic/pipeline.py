@@ -26,6 +26,7 @@ from .collectors.k8s import (
     event_digest,
     pod_env,
     pod_inventory,
+    relevant_events,
     summarise,
 )
 from .config import get_settings
@@ -75,7 +76,11 @@ def default_collector(namespace: str, service: str, label_selector: str) -> Snap
     apps = client.AppsV1Api()
 
     pods = core.list_namespaced_pod(namespace, label_selector=label_selector).items
-    events = core.list_namespaced_event(namespace).items
+    # Scoped to the pods in this snapshot: the namespace's event history belongs
+    # to every incident that came before this one.
+    events = relevant_events(
+        core.list_namespaced_event(namespace).items, pods, service
+    )
     deployments = apps.list_namespaced_deployment(namespace).items
 
     logs: dict[str, str] = {}

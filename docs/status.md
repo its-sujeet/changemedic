@@ -1,19 +1,20 @@
 # Status / resume note
 
-Last updated: 2026-10-31 02:30 IST
+Last updated: 2026-10-31 03:30 IST
 
 ## Where the project is
 
 **P0 skeleton**, **P1 ledger + webhooks**, **P2 collectors + capsule** and
 **P3 correlator**, **P4 reproduction**, **P5 remediation + verification**, **P6
-report + promotion gate** and **P7 metrics + console** are done and verified on a
-live Minikube cluster. Everything below was observed, not assumed.
+report + promotion gate**, **P7 metrics + console** and **P8 evaluation** are done
+and verified on a live Minikube cluster. Everything below was observed, not
+assumed; `docs/evaluation.md` holds the five-scenario run.
 
 ## Verified working
 
 | Check | Result |
 |---|---|
-| `pytest services` | 136 passed |
+| `pytest services` | 139 passed |
 | `ruff check .` | clean |
 | `helm lint` both charts | pass |
 | `helm template` for S1–S5 overlays | pass |
@@ -37,6 +38,9 @@ live Minikube cluster. Everything below was observed, not assumed.
 | **P7 live code_regression** | alert → `code_regression` (0.78) from live traffic alone, evidence `metrics/error_rate.json` + `changeset.json#image_changed` |
 | **P7 traffic verification** | stage 8 after the rollback: "pods Ready and 0% of 20 replayed request(s) fail (probe measurement)", `verify/metrics.json` sealed |
 | **P7 S5 full loop** | alert → investigate (0.78) → reproduce (confirmed) → `awaiting_approval` → apply → rollback to rev 22 → `resolved`, `verified=true`, gate `open` |
+| **P8 five scenarios** | S1–S5 each: fault deployed via `ci-deploy.sh` → alert → correct class → reproduction confirmed → checked action → `resolved`, gate open (`docs/evaluation.md`) |
+| **P8 timing** | detection ≤3 s after the webhook (poll floor), reproduction 18–24 s, action + verification 6–12 s per incident |
+| **P8 event scoping** | a capsule now cites only the current pods (S1: 1 event ref, was 3 duplicates from earlier incidents) |
 | **S5 code regression** | pods Ready at v1.1.0, `/charge` 500, `replay.py` 100% error → fail |
 | **S5 after `scripts/heal.sh`** | `replay.py` 0% error → pass (fix proven) |
 | **S1/S2/S4** | image pull, crash loop, zero ready endpoints all reproduced as designed |
@@ -116,7 +120,13 @@ as `added`/`removed` and never inflate `change_count`.
 12. **Verifying a code regression from readiness is circular.** Readiness was
    true while every request failed. Stage 8 now re-measures traffic for
    `code_regression` and refuses to certify without a measurement.
-13. **SQLite files are fragile across restarts.** Killing a uvicorn that holds
+13. **A namespace's events belong to every incident that came before.**
+   `list_namespaced_event` returns an hour of history, so S4's evidence cited
+   `Unhealthy: Pod/payments-api-f57ffdb55-…` from an earlier run. Events are now
+   filtered to the pods in the snapshot plus the workload (`relevant_events`),
+   and identical events are collapsed in `event_digest` — three copies of the
+   same `Failed` line made a hypothesis look better supported than it was.
+14. **SQLite files are fragile across restarts.** Killing a uvicorn that holds
    `cm.db` and deleting the file underneath leaves the old process writing to a
    deleted inode; the replacement then fails to bind `:8080` and you debug the
    wrong process. Kill the listener, then start.
@@ -223,14 +233,38 @@ in place (`replay.py`) but only exercised when a plan carries a replay spec.
    dashboard for the demo workload. `payments-api` now exports `/metrics` so the
    Prometheus path has real series; Minikube runs the probe path instead.
 
-## Next step: P8 — evaluation
+## P8 — evaluation (done)
 
-Run S1–S5 end to end against one clean cluster, and record for each: the alert
-that started it, the fault class and confidence the correlator produced, whether
-the reproduction confirmed it, the policy decision, the action, and the stage 8
-verification result. The table goes in `docs/evaluation.md` with the capsule ids
-so every row is checkable, plus the two failure modes worth admitting: what the
-system gets wrong when metrics are unavailable, and the cost of the probe.
+`scripts/evaluate.py` runs one scenario per loop from a healthy release: deploy
+the fault through `ci-deploy.sh` (so the ledger sees it), wait until the fault is
+visible in the cluster, fire the Alertmanager payload the PrometheusRule would
+have raised, then drive investigate → reproduce → remediate → apply → gate and
+record every stage. `docs/evaluation.md` is the result of run `p8-d`:
+
+| | S1 | S2 | S3 | S4 | S5 |
+|---|---|---|---|---|---|
+| class (confidence) | image_pull 0.92 | crash_loop 0.74 | oom_killed 0.91 | readiness_failure 0.71 | code_regression 0.78 |
+| reproduced | confirmed | confirmed | confirmed | confirmed | confirmed |
+| policy | auto | approve | approve | approve | approve |
+| verified + gate | pass / open | pass / open | pass / open | pass / open | pass / open |
+
+Two fixes came out of the run: `relevant_events` (a namespace's event history
+belongs to every earlier incident, so evidence cited pods that no longer existed
+and the same `Failed` line three times), and a compact `capsule.json#remediation`
+summary so the console, the API and a reviewer read the decision and the verdict
+without opening `remediation.json`.
+
+## Next step: ship the demo
+
+Everything the report needs exists; what is left is presentation. Remaining
+polish, in order of value:
+
+1. A short demo script (`docs/demo.md`): cluster up, break S5, watch the console
+   move, approve, show the capsule + gate. One page, no prose.
+2. Package the capsule as a single downloadable archive (`GET
+   /incidents/{id}/capsule.tar.gz`) so evidence travels off the box.
+3. EKS smoke test with `deploy/eks/cluster.yaml` — the run that proves "any
+   kubeconfig cluster", not just Minikube. Images are already CI-pushed to GHCR.
 
 ## Environment notes
 

@@ -21,7 +21,7 @@ Three properties make that defensible:
 |---|---|---|
 | Ingest | Deployment webhook (CI) and Alertmanager webhook | `changemedic/routers/webhooks.py` |
 | Deployment ledger | "What was the last known-good revision?" | `changemedic/ledger.py` |
-| Correlator | Diffs current vs last-good rendered values, then scores fault classes and emits hypotheses with evidence refs | `changemedic/changeset.py`, `changemedic/correlate/` |
+| Correlator | Diffs current vs last-good rendered values, then scores fault classes and emits hypotheses with evidence refs (events are scoped to the pods that still exist) | `changemedic/changeset.py`, `changemedic/correlate/` |
 | Capsule store | Writes `data/capsules/<id>/` + `manifest.sha256` | `changemedic/collectors/capsule.py` |
 | Pipeline | Runs stages 2-5 on incident creation and stage 6 on demand | `changemedic/pipeline.py` |
 | Reproduction | `cm-repro-<id>` namespace: quota, limit range, deny-ingress, TTL, manifest replay | `changemedic/reproduce.py` |
@@ -107,9 +107,9 @@ failure) could escape the blast radius. Out of scope; documented.
 | P0 skeleton | **done** — app, charts, scripts, API, ledger |
 | P1 ledger + webhooks | **done** — deploy/alert ingest, dedupe, background investigation |
 | P2 collectors + capsule | **done** — pods, events, deployment state, redacted env, logs, sealed manifest |
-| P3 correlator + report | correlator + change set **done**; Markdown/HTML report generator pending |
+| P3 correlator + report | **done** — change set over rendered values, ranked hypotheses with evidence refs, Markdown report |
 | P4 reproduction | **done** — isolated namespace, manifest replay, fault-signature assertion |
 | P5 remediation + verification | **done** — policy → action → ledger → verification |
 | P6 report + CI gate | **done** — `report.py`, `changemedic.gate`, CI `gate` job |
 | P7 metrics + console | **done** — `metrics.py`, `/` console, `deploy/monitoring/` |
-| P8 evaluation | |
+| P8 evaluation | **done** — `scripts/evaluate.py`, `docs/evaluation.md` (S1–S5 on Minikube) |

@@ -330,17 +330,14 @@ function overview(detail) {
 
   const remediation = capsule.remediation || {};
   frag.append(sectionTitle("remediation"));
-  if (remediation.plan || remediation.action) {
-    const plan = remediation.plan || {};
-    const action = remediation.action || {};
-    const verification = remediation.verification || {};
+  if (remediation.action) {
     frag.append(table(["", ""], [
-      ["action", plan.action || "—"],
-      ["policy", plan.reason || "—"],
-      ["applied", action.detail || "—"],
-      ["method", action.method || "—"],
-      ["verified", verification.verified ? "yes" : "no"],
-      ["detail", verification.detail || "—"],
+      ["action", remediation.action],
+      ["policy", remediation.reason || "—"],
+      ["applied", remediation.detail || remediation.status],
+      ["method", remediation.method || "—"],
+      ["verified", remediation.verified ? "yes" : "no"],
+      ["detail", remediation.verification || "—"],
     ]));
   } else {
     frag.append(el("div", "muted", "no remediation recorded"));

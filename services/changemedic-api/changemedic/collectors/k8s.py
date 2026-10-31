@@ -94,25 +94,54 @@ def pod_env(pods: list[Any]) -> dict[str, Any]:
     return {}
 
 
+def relevant_events(events: list[Any], pods: list[Any], service: str) -> list[Any]:
+    """Events about objects this investigation can actually see.
+
+    A namespace keeps events for an hour, so the fifth incident in a day
+    inherits the first four: `Unhealthy: Pod/payments-api-f57ffdb55-h848x` is a
+    true event about a ReplicaSet that no longer exists. Left in, the evidence
+    list reads as though unrelated pods were failing *now*. Keeping the events
+    whose object is one of the current pods (or the workload itself) makes each
+    evidence reference mean "this incident".
+    """
+    names = {_get(_get(pod, "metadata"), "name", "") for pod in pods} | {service}
+    return [
+        event for event in events if _get(_get(event, "involved_object"), "name", "") in names
+    ]
+
+
 def event_digest(events: list[Any], limit: int = 200) -> list[dict[str, Any]]:
-    """Normalise events into a stable, sortable list."""
-    rows: list[dict[str, Any]] = []
+    """Normalise events into a stable, sortable list.
+
+    Identical events are collapsed: the kubelet repeats BackOff every few
+    seconds, and citing the same line three times makes a hypothesis look like
+    it has more support than it does.
+    """
+    rows: dict[tuple[str, str, str], dict[str, Any]] = {}
     for event in events:
         reason = _get(event, "reason", "") or ""
-        rows.append(
-            {
-                "reason": reason,
-                "type": _get(event, "type", ""),
-                "count": int(_get(event, "count", 1) or 1),
-                "object": f"{_get(_get(event, 'involved_object'), 'kind', '')}/"
-                f"{_get(_get(event, 'involved_object'), 'name', '')}",
-                "message": (_get(event, "message", "") or "")[:500],
-                "last_seen": _iso(_get(event, "last_timestamp") or _get(event, "event_time")),
-                "warning": reason in WARNING_REASONS or _get(event, "type") == "Warning",
-            }
-        )
-    rows.sort(key=lambda r: (r["last_seen"], r["object"]))
-    return rows[-limit:]
+        row = {
+            "reason": reason,
+            "type": _get(event, "type", ""),
+            "count": int(_get(event, "count", 1) or 1),
+            "object": f"{_get(_get(event, 'involved_object'), 'kind', '')}/"
+            f"{_get(_get(event, 'involved_object'), 'name', '')}",
+            "message": (_get(event, "message", "") or "")[:500],
+            "last_seen": _iso(_get(event, "last_timestamp") or _get(event, "event_time")),
+            "warning": reason in WARNING_REASONS or _get(event, "type") == "Warning",
+        }
+        key = (row["reason"], row["object"], row["message"])
+        previous = rows.get(key)
+        if previous is None:
+            rows[key] = row
+        elif row["last_seen"] >= previous["last_seen"]:
+            row["count"] = max(row["count"], previous["count"])
+            rows[key] = row
+        else:
+            previous["count"] = max(previous["count"], row["count"])
+
+    ordered = sorted(rows.values(), key=lambda r: (r["last_seen"], r["object"]))
+    return ordered[-limit:]
 
 
 def deployment_state(deployments: list[Any]) -> list[dict[str, Any]]:

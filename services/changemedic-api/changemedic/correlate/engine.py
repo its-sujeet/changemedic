@@ -44,12 +44,14 @@ def _describe_edits(edits: list[dict[str, Any]], noun: str, limit: int = 2) -> s
 
 
 def _event_refs(events: list[dict[str, Any]], *reasons: str) -> list[str]:
-    refs = []
+    refs: list[str] = []
     for event in events:
         if event.get("reason") in reasons or (
             event.get("warning") and any(r.lower() in str(event.get("reason", "")).lower() for r in reasons)
         ):
-            refs.append(f"events.json#{event.get('reason')}:{event.get('object', '')}")
+            ref = f"events.json#{event.get('reason')}:{event.get('object', '')}"
+            if ref not in refs:
+                refs.append(ref)
     return refs[:3]
 
 
@@ -116,7 +118,7 @@ def correlate(
             Hypothesis(
                 "crash_loop",
                 0.74,
-                f"Container exits repeatedly ({restarts} restarts) without an OOM kill",
+                f"Container exited and restarted {restarts} time(s) without an OOM kill",
                 ("summary.json#waiting_reasons", "summary.json#restarts_total")
                 + tuple(_event_refs(events, "BackOff", "Failed")),
             )
