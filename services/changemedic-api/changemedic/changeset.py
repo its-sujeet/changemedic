@@ -54,7 +54,7 @@ def flatten(values: Any, prefix: str = "") -> dict[str, Any]:
 
 
 def _normalise(value: Any) -> str:
-    if isinstance(value, (dict, list)):
+    if isinstance(value, dict | list):
         return json.dumps(value, sort_keys=True, default=str)
     return str(value)
 

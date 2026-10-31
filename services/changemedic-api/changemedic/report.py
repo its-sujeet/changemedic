@@ -33,7 +33,7 @@ def _fmt(value: Any) -> str:
         return "—"
     if isinstance(value, bool):
         return "yes" if value else "no"
-    if isinstance(value, (dict, list)):
+    if isinstance(value, dict | list):
         return f"`{json.dumps(value, sort_keys=True)}`"
     return str(value)
 

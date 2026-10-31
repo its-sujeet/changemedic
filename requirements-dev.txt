@@ -1,0 +1,5 @@
+# Tools the checks use. Pinned so local runs and CI agree byte for byte —
+# a ruff minor upgrade changes rules, and a lint that passes on one machine and
+# fails on another is worse than no lint.
+pytest==8.3.4
+ruff==0.17.3
