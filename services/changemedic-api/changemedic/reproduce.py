@@ -87,6 +87,10 @@ class ReproductionPlan:
     manifest: str
     ttl_minutes: int = 30
     wait_seconds: int = 90
+    # A fresh namespace always starts NotReady. Judging the revision before the
+    # probes have had a chance to pass calls every reproduction a readiness
+    # failure, so nothing is accepted until this much wall clock has passed.
+    settle_seconds: int = 15
     # code_regression cannot be seen in pod state; it needs traffic.
     replay: dict[str, Any] | None = None
 
@@ -124,6 +128,18 @@ class ReproductionResult:
             "started_at": self.started_at.isoformat(timespec="seconds"),
             "finished_at": (self.finished_at or datetime.now(UTC)).isoformat(timespec="seconds"),
         }
+
+
+def settled_fault(
+    observed: str | None, streak: int, elapsed: float, settle_seconds: int
+) -> bool:
+    """Is this observation worth acting on?
+
+    ``streak`` is how many consecutive polls agreed; the settle window is what
+    stops a startup NotReady (the readiness probe's initial delay plus its
+    failure threshold) from being reported as the fault under test.
+    """
+    return bool(observed) and streak >= 2 and elapsed >= settle_seconds
 
 
 class Runner(Protocol):
@@ -191,6 +207,7 @@ def plan_reproduction(
         expected_fault_class=fault_class,
         manifest=current.manifest_yaml,
         ttl_minutes=settings.repro_ttl_minutes,
+        settle_seconds=settings.repro_settle_seconds,
         replay=(
             {"path": "/charge", "requests": 20, "amount": 5000}
             if fault_class == "code_regression"
@@ -411,7 +428,7 @@ def _netpol_body(namespace: str):
 
 
 @contextmanager
-def _service_url(namespace: str, service: str, port: int = 80) -> Iterator[str]:
+def service_url(namespace: str, service: str, port: int = 80) -> Iterator[str]:
     """Reach the reproduction service from wherever this process runs.
 
     In-cluster: plain service DNS. On a workstation: `kubectl port-forward`,
@@ -589,8 +606,7 @@ class KubeRunner:
             else:
                 streak_class, streak = observed, 1 if observed else 0
 
-            settled = time.time() - started >= 5
-            if observed and streak >= 2 and settled:
+            if settled_fault(observed, streak, time.time() - started, plan.settle_seconds):
                 return summary, deployment
             time.sleep(3)
         return summary, deployment
@@ -599,7 +615,7 @@ class KubeRunner:
         from .replay import replay_charge
 
         assert plan.replay is not None
-        with _service_url(plan.namespace, plan.service) as base_url:
+        with service_url(plan.namespace, plan.service) as base_url:
             return replay_charge(
                 base_url,
                 requests=int(plan.replay.get("requests", 20)),

@@ -33,6 +33,8 @@ from .correlate import Hypothesis, correlate
 from .db import SessionLocal
 from .incidents import set_stage
 from .ledger import deployment_values, last_good_deployment, latest_deployment
+from .metrics import collect as collect_metrics
+from .metrics import record_metrics
 from .models import Deployment, Incident
 from .reproduce import (
     KubeRunner,
@@ -90,7 +92,15 @@ def default_collector(namespace: str, service: str, label_selector: str) -> Snap
                 variant = "previous" if previous else "current"
                 logs[f"logs/{name}-{variant}.log"] = text
 
-    return Snapshot(pods=pods, events=events, deployments=deployments, logs=logs)
+    # Metrics are collected here, with the pod state already in hand: whether a
+    # replay can describe the code depends on whether the pods are actually
+    # serving. A metrics failure never fails the collection.
+    summary = summarise(pod_inventory(pods), event_digest(events))
+    metrics = collect_metrics(namespace, service, summary=summary)
+
+    return Snapshot(
+        pods=pods, events=events, deployments=deployments, logs=logs, metrics=metrics
+    )
 
 
 def _deployment_view(deployment: Deployment | None) -> dict[str, Any] | None:
@@ -218,6 +228,7 @@ def investigate(
     capsule.write_json("events.json", events)
     capsule.write_json("deployment.json", deployments)
     capsule.write_json("config/env.json", pod_env(snapshot.pods))
+    record_metrics(capsule, snapshot.metrics or {})
     capsule.write_json("summary.json", summary)
     capsule.write_json("changeset.json", change_set)
     capsule.write_json("hypotheses.json", _hypothesis_dicts(hypotheses))

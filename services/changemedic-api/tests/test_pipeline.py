@@ -189,3 +189,71 @@ def test_capsule_records_deployment_delta(db):
     assert payload["deployments"]["last_good"]["helm_revision"] == 7
     assert payload["deployments"]["current"]["helm_revision"] == 8
     assert payload["hypotheses"][0]["fault_class"] == "oom_killed"
+
+
+def test_code_regression_is_found_from_a_live_measurement(db):
+    """The hypothesis a healthy-looking deployment hides: pods fine, traffic failing."""
+    from changemedic.metrics import probe_reading
+
+    collector = FakeCollector(
+        Snapshot(
+            pods=[pod("payments-api-1", ready=True, restarts=0)],
+            events=[],
+            deployments=[deployment(ready=1, progressing="NewReplicaSetAvailable")],
+            metrics=probe_reading(
+                "demo",
+                "payments-api",
+                fetch=lambda: {
+                    "total": 20,
+                    "errors": 7,
+                    "error_rate": 0.35,
+                    "p95_ms": 9.1,
+                    "mean_ms": 3.4,
+                    "status_counts": {"200": 13, "500": 7},
+                    "first_error_body": "total exceeds configured limit",
+                },
+            ),
+        )
+    )
+    incident = create_incident(db, service="payments-api", namespace="demo", title="charges failing")
+    result = investigate(db, incident, collector=collector)
+
+    assert result.fault_class == "code_regression"
+    assert result.confidence == 0.64  # no image change recorded in the ledger
+
+    import json
+
+    capsule_dir = Path(result.capsule_path)
+    error_rate = json.loads((capsule_dir / "metrics" / "error_rate.json").read_text())
+    assert error_rate["error_rate"] == 0.35
+    assert error_rate["source"] == "probe"
+    assert (capsule_dir / "metrics" / "p95_latency.json").exists()
+
+    payload = json.loads((capsule_dir / "capsule.json").read_text())
+    assert payload["metrics"]["error_rate"] == 0.35
+    assert "metrics/error_rate.json" in payload["hypotheses"][0]["evidence"]
+
+    from changemedic.collectors.capsule import Capsule
+
+    ok, problems = Capsule(result.id, root=capsule_dir.parent).verify()
+    assert ok, problems
+
+
+def test_no_measurement_means_no_code_regression_hypothesis(db):
+    """Silence is not evidence: without a reading the rule must not fire."""
+    from changemedic.metrics import unavailable
+
+    collector = FakeCollector(
+        Snapshot(
+            pods=[pod("payments-api-1", ready=True, restarts=0)],
+            events=[],
+            deployments=[deployment(ready=1, progressing="NewReplicaSetAvailable")],
+            metrics=unavailable("Prometheus unreachable"),
+        )
+    )
+    incident = create_incident(db, service="payments-api", namespace="demo", title="quiet")
+    result = investigate(db, incident, collector=collector)
+
+    assert result.fault_class is None
+    stage4 = next(s for s in result.stages if s.stage == 4)
+    assert stage4.status == "skipped"

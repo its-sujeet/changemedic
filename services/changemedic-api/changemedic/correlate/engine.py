@@ -138,7 +138,9 @@ def correlate(
             )
         )
 
-    if error_rate >= 0.2 and ready >= total and not waiting:
+    # `total` guards the case where the collector saw no pods at all: with no
+    # pods there is no traffic measurement, and 0/0 would read as "all Ready".
+    if error_rate >= 0.2 and total and ready >= total and not waiting:
         confidence = 0.78 if change_set.get("image_changed") else 0.64
         found.append(
             Hypothesis(
@@ -178,5 +180,7 @@ def correlate_capsule(root: Path | str, metrics: dict[str, Any] | None = None) -
         deployment=read("deployment.json", []),
         events=read("events.json", []),
         change_set=capsule.get("change_set") or {},
-        metrics=metrics,
+        # A capsule carries its own measurement, so re-deriving the hypotheses
+        # offline (a reviewer, the CI gate) sees exactly what the pipeline saw.
+        metrics=metrics if metrics is not None else read("metrics/reading.json", {}),
     )

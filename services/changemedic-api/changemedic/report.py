@@ -82,6 +82,7 @@ def render_markdown(
     reproduction = _read(root, "reproduction.json", {}) or {}
     remediation = _read(root, "remediation.json", {}) or {}
     events = _read(root, "events.json", []) or []
+    metrics = _read(root, "metrics/reading.json", {}) or (capsule.get("metrics") or {})
 
     incident_id = capsule.get("incident_id") or root.name
     service = capsule.get("service", "?")
@@ -133,8 +134,8 @@ def render_markdown(
                         label,
                         entry.get("helm_revision"),
                         entry.get("image"),
-                        entry.get("commit_sha"),
-                        entry.get("deployed_at"),
+                        (entry.get("commit_sha") or "")[:8],
+                        str(entry.get("deployed_at") or "")[:19].replace("T", " "),
                     ]
                 )
         lines.extend(_table(["", "revision", "image", "commit", "deployed"], rows))
@@ -176,6 +177,34 @@ def render_markdown(
     ]
     lines.extend(_table(["measure", "value", "source"], rows))
     lines.append("")
+
+    if metrics:
+        lines.append("## Live traffic")
+        lines.append("")
+        rows = [
+            ["source", metrics.get("source")],
+            [
+                "error rate",
+                f"{metrics['error_rate']:.1%}" if metrics.get("error_rate") is not None else "not measured",
+                "metrics/error_rate.json",
+            ],
+            [
+                "requests",
+                metrics.get("requests")
+                if metrics.get("requests") is not None
+                else metrics.get("requests_per_second"),
+                "metrics/error_rate.json",
+            ],
+            [
+                "p95",
+                f"{metrics['p95_ms']} ms" if metrics.get("p95_ms") is not None else "—",
+                "metrics/p95_latency.json",
+            ],
+            ["window", f"{metrics.get('window_seconds')}s" if metrics.get("window_seconds") else "one probe", ""],
+            ["detail", metrics.get("detail")],
+        ]
+        lines.extend(_table(["measure", "value", "source"], rows))
+        lines.append("")
 
     lines.append("## Hypotheses")
     lines.append("")

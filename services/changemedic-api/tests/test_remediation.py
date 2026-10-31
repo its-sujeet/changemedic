@@ -14,6 +14,7 @@ from changemedic.policies import parse_policies
 from changemedic.remediation import (
     ActionResult,
     RemediationBlocked,
+    RemediationPlan,
     VerificationResult,
     parse_quantity,
     plan_remediation,
@@ -354,3 +355,116 @@ def test_remediation_row_becomes_the_new_baseline(db, monkeypatch):
     good = last_good_deployment(db, "payments-api", "demo")
     assert good is not None
     assert good.status != "failed"
+
+
+# -- traffic faults need a traffic measurement -------------------------------
+
+
+def test_traffic_verdict_rejects_a_still_failing_service():
+    from changemedic.remediation import traffic_verdict
+
+    ok, detail = traffic_verdict(
+        "code_regression",
+        {"source": "probe", "error_rate": 1.0, "requests": 20},
+    )
+    assert ok is False
+    assert "fault still observable" in detail
+    assert "100%" in detail
+
+
+def test_traffic_verdict_accepts_a_clean_measurement():
+    from changemedic.remediation import traffic_verdict
+
+    ok, detail = traffic_verdict(
+        "code_regression",
+        {"source": "probe", "error_rate": 0.0, "requests": 20},
+    )
+    assert ok is True
+    assert "0%" in detail
+
+
+def test_traffic_verdict_refuses_to_certify_without_a_measurement():
+    """A traffic fault verified from readiness would be circular: readiness was true."""
+    from changemedic.remediation import traffic_verdict
+
+    ok, detail = traffic_verdict(
+        "code_regression",
+        {"source": "unavailable", "error_rate": None, "detail": "only 0/1 pod(s) Ready"},
+    )
+    assert ok is False
+    assert "cannot be verified from pod state" in detail
+    assert "only 0/1 pod(s) Ready" in detail
+
+
+def test_plan_records_the_fault_class_it_is_supposed_to_remove():
+    incident = SimpleNamespace(
+        id="inc-1",
+        fault_class="crash_loop",
+        service="payments-api",
+        namespace="demo",
+        severity="critical",
+    )
+    current = SimpleNamespace(
+        namespace="demo", manifest_yaml=MANIFEST, image_repo="ghcr.io/acme/payments",
+        image_tag="1.1.0", image_digest="", values=json.dumps(GOOD_VALUES),
+    )
+    last_good = SimpleNamespace(
+        namespace="demo", manifest_yaml=MANIFEST, image_repo="ghcr.io/acme/payments",
+        image_tag="1.0.0", image_digest="", values=json.dumps(GOOD_VALUES),
+    )
+    decision = SimpleNamespace(allowed=True, requires_approval=True, reason="approve", load_path=())
+
+    plan = plan_remediation(
+        incident=incident,
+        decision=decision,
+        policy=POLICIES.for_fault("crash_loop"),
+        current=current,
+        last_good=last_good,
+        settings=Settings(),
+    )
+    assert plan.fault_class == "crash_loop"
+    assert plan.as_dict()["fault_class"] == "crash_loop"
+
+
+def test_verification_measurement_is_kept_in_the_capsule(tmp_path):
+    from changemedic.collectors.capsule import build_capsule
+    from changemedic.remediation import record_remediation
+
+    capsule = build_capsule(
+        incident_id="inc-tv-1",
+        service="payments-api",
+        namespace="demo",
+        severity="critical",
+        trigger={"source": "manual"},
+        root=tmp_path,
+    )
+    plan = RemediationPlan(
+        incident_id="inc-tv-1",
+        action="rollback_release",
+        namespace="demo",
+        service="payments-api",
+        release="payments-api",
+        target_revision=22,
+        target_image="ghcr.io/acme/payments:1.0.0",
+        manifest=MANIFEST,
+        reason="policy autonomy=approve",
+        fault_class="code_regression",
+    )
+    record_remediation(
+        capsule,
+        plan,
+        ActionResult("applied", "rollback_release", "helm rollback -> 22", "helm"),
+        VerificationResult(
+            verified=True,
+            detail="pods Ready and 0% of 20 replayed request(s) fail",
+            replay={"source": "probe", "error_rate": 0.0, "requests": 20},
+        ),
+    )
+
+    payload = json.loads((Path(capsule.root) / "verify" / "metrics.json").read_text())
+    assert payload["error_rate"] == 0.0
+
+    verification = json.loads((Path(capsule.root) / "capsule.json").read_text())["verification"]
+    assert verification["verified"] is True
+    ok, problems = capsule.verify()
+    assert ok, problems

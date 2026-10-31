@@ -35,6 +35,13 @@ storage:
 prometheus:
   url: http://prometheus-operated.monitoring.svc:9090
 
+# auto = Prometheus, then a bounded replay against the live service; none = the
+# capsule records that no measurement was possible.
+metrics:
+  source: auto
+  probeRequests: 20
+  probeAmount: 5000
+
 externalUrl: http://localhost:8080
 
 # Rendered verbatim into a ConfigMap; the API also ships this file as the

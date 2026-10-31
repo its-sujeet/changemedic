@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
 from prometheus_client import make_asgi_app
 
 from .config import get_settings
@@ -48,6 +50,16 @@ def create_app() -> FastAPI:
     app.mount("/metrics", make_asgi_app())
 
     @app.get("/", include_in_schema=False)
+    def dashboard() -> FileResponse:
+        """The incident list, the capsule and the report, in one page.
+
+        Deliberately a single static file: no build step, no CDN, no framework,
+        so the console keeps working in an air-gapped cluster (and on the day
+        the incident is a broken frontend dependency).
+        """
+        return FileResponse(Path(__file__).parent / "static" / "index.html", media_type="text/html")
+
+    @app.get("/api", include_in_schema=False)
     def root() -> dict:
         return {
             "service": "changemedic",

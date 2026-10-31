@@ -1,0 +1,96 @@
+# Alert rules that feed ChangeMedic.
+#
+# ChangeMedic does not care how an alert was produced — it reads `alertname`,
+# `service`, `namespace` and `severity` from the labels. These rules exist so
+# the demo produces those alerts from real metrics instead of from a hand-curled
+# webhook, and so the five scenarios each have an obvious trigger.
+#
+# `service` is taken from the pod's own label, which is why the demo chart names
+# everything `app.kubernetes.io/name: payments-api`.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: changemedic-rules
+  labels:
+    app.kubernetes.io/part-of: changemedic
+spec:
+  groups:
+    - name: changemedic.workload
+      rules:
+        - alert: PodCrashLooping
+          expr: |
+            max by (namespace, pod) (
+              kube_pod_container_status_waiting_reason{reason="CrashLoopBackOff"}
+            ) > 0
+          for: 1m
+          labels:
+            severity: critical
+            service: payments-api
+          annotations:
+            summary: "Pod {{ $labels.pod }} is in CrashLoopBackOff"
+            runbook: "Check the previous container log and the last change to the deployment."
+
+        - alert: PodOOMKilled
+          expr: |
+            max by (namespace, pod, container) (
+              kube_pod_container_status_last_terminated_reason{reason="OOMKilled"}
+            ) > 0
+          for: 30s
+          labels:
+            severity: critical
+            service: payments-api
+          annotations:
+            summary: "Container {{ $labels.container }} in {{ $labels.pod }} was OOMKilled"
+            runbook: "Compare the container limit with the working set and the last values diff."
+
+        - alert: ImagePullFailing
+          expr: |
+            max by (namespace, pod) (
+              kube_pod_container_status_waiting_reason{reason=~"ImagePullBackOff|ErrImagePull"}
+            ) > 0
+          for: 1m
+          labels:
+            severity: critical
+            service: payments-api
+          annotations:
+            summary: "Pod {{ $labels.pod }} cannot pull its image"
+            runbook: "Check the image reference and tag in the deployed values."
+
+        - alert: ServiceHasNoEndpoints
+          expr: |
+            kube_endpoint_address_available{namespace="demo"} == 0
+            and on (namespace, endpoint) kube_endpoint_info{namespace="demo"} == 1
+          for: 1m
+          labels:
+            severity: warning
+            service: payments-api
+          annotations:
+            summary: "Service {{ $labels.endpoint }} in {{ $labels.namespace }} has no ready endpoints"
+            runbook: "Readiness probes are failing; check the probe path against the running image."
+
+        - alert: HighErrorRate
+          expr: |
+            (
+              sum by (namespace) (rate(http_requests_total{status=~"5.."}[5m]))
+              /
+              clamp_min(sum by (namespace) (rate(http_requests_total[5m])), 0.001)
+            ) > 0.2
+          for: 2m
+          labels:
+            severity: warning
+            service: payments-api
+          annotations:
+            summary: "More than 20% of requests to {{ $labels.namespace }} are failing"
+            runbook: "Pods are healthy; this is a code or configuration regression in the running image."
+
+        - alert: DeploymentReplicasMismatch
+          expr: |
+            kube_deployment_spec_replicas{namespace="demo"}
+            != kube_deployment_status_replicas_available{namespace="demo"}
+          for: 5m
+          labels:
+            severity: warning
+            service: payments-api
+          annotations:
+            summary: "Deployment {{ $labels.deployment }} has not converged in 5 minutes"
+            runbook: "Check rollout status and the Progressing condition."

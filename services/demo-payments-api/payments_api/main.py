@@ -19,7 +19,14 @@ import os
 import time
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
+from prometheus_client import (
+    CONTENT_TYPE_LATEST,
+    CollectorRegistry,
+    Counter,
+    Histogram,
+    generate_latest,
+)
 from pydantic import BaseModel, Field
 
 from .fee import compute_total
@@ -49,11 +56,39 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="payments-api", version=APP_VERSION, lifespan=lifespan)
 STARTED_AT = time.time()
 
+# The workload has to be able to describe its own badness, or ChangeMedic has to
+# guess it. These are the two series the code_regression rule reads through
+# Prometheus; label values are bounded (path, method, status class) so the
+# cardinality cannot run away.
+# A module-local registry rather than the default one: importing this module
+# twice (tests reload it per fixture, and a forked worker can too) must not
+# raise on duplicate series.
+REGISTRY = CollectorRegistry()
+REQUESTS = Counter(
+    "http_requests_total",
+    "HTTP requests served",
+    ["path", "method", "status"],
+    registry=REGISTRY,
+)
+DURATION = Histogram(
+    "http_request_duration_seconds",
+    "HTTP request latency",
+    ["path", "method"],
+    buckets=(0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0),
+    registry=REGISTRY,
+)
+
 
 @app.middleware("http")
 async def access_log(request: Request, call_next):
     t0 = time.perf_counter()
     response = await call_next(request)
+    path = request.url.path
+    if path != "/metrics":
+        # /metrics is scraped every few seconds and would otherwise dominate the
+        # request count that the error-rate ratio is computed from.
+        REQUESTS.labels(path=path, method=request.method, status=str(response.status_code)).inc()
+        DURATION.labels(path=path, method=request.method).observe(time.perf_counter() - t0)
     log.info(
         "request method=%s path=%s status=%s duration_ms=%.1f",
         request.method,
@@ -62,6 +97,12 @@ async def access_log(request: Request, call_next):
         (time.perf_counter() - t0) * 1000,
     )
     return response
+
+
+@app.get("/metrics", include_in_schema=False)
+def metrics() -> Response:
+    """Prometheus exposition. Scraped by the cluster, never by ChangeMedic."""
+    return Response(generate_latest(REGISTRY), media_type=CONTENT_TYPE_LATEST)
 
 
 @app.get("/healthz")

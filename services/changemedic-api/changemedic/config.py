@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     guard_allowed_namespaces: str = "demo"
     repro_namespace_prefix: str = "cm-repro-"
     repro_ttl_minutes: int = 30
+    # Must exceed the probes' initial delay + period x failureThreshold, or a
+    # reproduction reports the rollout instead of the revision.
+    repro_settle_seconds: int = 15
     max_concurrent_remediations: int = 1
 
     data_dir: Path = Path("data")
@@ -34,7 +37,11 @@ class Settings(BaseSettings):
     storage_bucket: str = ""
     storage_class: str = ""
 
+    # Metrics: auto = Prometheus, then a bounded replay; none = record the hole.
+    metrics_source: Literal["auto", "prometheus", "probe", "none"] = "auto"
     prometheus_url: str = "http://prometheus-operated.monitoring.svc:9090"
+    metrics_probe_requests: int = 20
+    metrics_probe_amount: float = 5000.0
     external_url: str = "http://localhost:8080"
 
     policies_path: Path = Path("/etc/changemedic/policies.yaml")

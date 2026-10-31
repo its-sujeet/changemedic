@@ -31,6 +31,7 @@ from typing import Any, Protocol
 
 from .config import Settings, get_settings
 from .ledger import deployment_values, record_deployment
+from .metrics import collect
 from .reproduce import observed_fault_class
 from .schemas import DeployEvent
 
@@ -56,6 +57,10 @@ class RemediationPlan:
     target_image: str
     manifest: str
     reason: str
+    # Which fault this action is supposed to remove. Stage 8 needs it: a
+    # `code_regression` cannot be verified from pod state, because the pods were
+    # healthy while it was happening.
+    fault_class: str = ""
     # For patch_resources: the values to restore, e.g. {"memory": "256Mi"}.
     resource_limits: dict[str, str] = field(default_factory=dict)
     # The restored values document, so the next change set has a real baseline
@@ -72,6 +77,7 @@ class RemediationPlan:
             "target_image": self.target_image,
             "resource_limits": self.resource_limits,
             "reason": self.reason,
+            "fault_class": self.fault_class,
         }
 
 
@@ -177,6 +183,7 @@ def plan_remediation(
     return RemediationPlan(
         incident_id=incident.id,
         action=policy.action,
+        fault_class=getattr(incident, "fault_class", "") or "",
         namespace=current.namespace,
         service=incident.service,
         release=incident.service,
@@ -363,6 +370,19 @@ class KubeExecutor:
             if observed in (None, "healthy"):
                 streak += 1
                 if streak >= 2:
+                    if plan.fault_class in TRAFFIC_FAULTS:
+                        # Pod state is not evidence for this class; measure it the
+                        # same way the fault was found.
+                        measurement = collect(
+                            plan.namespace, plan.service, summary=summary, settings=self.settings
+                        )
+                        ok, detail = traffic_verdict(plan.fault_class, measurement)
+                        return VerificationResult(
+                            verified=ok,
+                            detail=detail,
+                            observed_fault_class=observed,
+                            replay=measurement,
+                        )
                     return VerificationResult(
                         verified=True,
                         detail="pods Ready, no failure signature observed",
@@ -380,6 +400,38 @@ class KubeExecutor:
             detail=f"fault still observable after remediation: {observed}",
             observed_fault_class=observed,
         )
+
+
+# Faults whose evidence is traffic, not pod state. Verifying these from
+# readiness would be circular: readiness was true the whole time.
+TRAFFIC_FAULTS = ("code_regression",)
+# Same threshold the correlator uses to call it a regression, and the same one
+# `replay_charge` uses, so "fault present" and "fault gone" are one definition.
+MAX_ERROR_RATE = 0.2
+
+
+def traffic_verdict(fault_class: str, measurement: dict[str, Any]) -> tuple[bool, str]:
+    """Decide a traffic fault from a measurement. Pure, so it is testable."""
+    rate = measurement.get("error_rate")
+    if rate is None:
+        return (
+            False,
+            f"{fault_class} cannot be verified from pod state, and no traffic "
+            f"measurement was possible ({measurement.get('detail') or 'no detail'})",
+        )
+    requests = measurement.get("requests")
+    source = measurement.get("source", "?")
+    if float(rate) > MAX_ERROR_RATE:
+        return (
+            False,
+            f"fault still observable: {float(rate):.0%} of {requests} replayed request(s) fail "
+            f"({source} measurement)",
+        )
+    return (
+        True,
+        f"pods Ready and {float(rate):.0%} of {requests} replayed request(s) fail "
+        f"({source} measurement)",
+    )
 
 
 def _rewrite_namespace_docs(manifest: str, namespace: str):
@@ -449,6 +501,8 @@ def record_remediation(
     if verification is not None:
         payload["verification"] = verification.as_dict()
     capsule.write_json("remediation.json", payload)
+    if verification is not None and verification.replay is not None:
+        capsule.write_json("verify/metrics.json", verification.replay)
 
     path = capsule.path("capsule.json")
     document = json.loads(path.read_text())

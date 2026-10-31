@@ -104,3 +104,19 @@ def test_report_endpoint_returns_markdown(client):
 
 def test_report_endpoint_404_without_a_capsule(client):
     assert client.get("/incidents/inc-nope/report").status_code == 404
+
+
+def test_dashboard_is_served_at_the_root(client):
+    response = client.get("/")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    assert "ChangeMedic" in response.text
+    # No CDN, no build step: the console has to work in a closed cluster.
+    assert "cdn." not in response.text
+    assert "<script src=" not in response.text
+
+
+def test_api_summary_survives_the_dashboard(client):
+    payload = client.get("/api").json()
+    assert payload["service"] == "changemedic"
+    assert "/incidents" in payload["endpoints"]

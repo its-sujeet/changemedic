@@ -316,3 +316,30 @@ def test_capsule_reproduction_block_round_trips(tmp_path):
     assert ok, problems
     payload = json.loads((tmp_path / "inc-test-1" / "capsule.json").read_text())
     assert payload["reproduction"]["namespace"] == "cm-repro-test-1"
+
+
+# -- settlement ---------------------------------------------------------------
+
+
+def test_startup_not_ready_is_not_a_verdict():
+    """A fresh pod is NotReady; that is a rollout, not a readiness failure."""
+    from changemedic.reproduce import settled_fault
+
+    assert settled_fault("readiness_failure", streak=2, elapsed=3, settle_seconds=15) is False
+    assert settled_fault("readiness_failure", streak=3, elapsed=9, settle_seconds=15) is False
+    assert settled_fault("readiness_failure", streak=4, elapsed=16, settle_seconds=15) is True
+
+
+def test_a_single_observation_is_never_enough():
+    from changemedic.reproduce import settled_fault
+
+    assert settled_fault("oom_killed", streak=1, elapsed=60, settle_seconds=15) is False
+    assert settled_fault("oom_killed", streak=2, elapsed=60, settle_seconds=15) is True
+    assert settled_fault(None, streak=5, elapsed=60, settle_seconds=15) is False
+
+
+def test_settle_window_outlives_the_default_readiness_probe():
+    from changemedic.config import Settings
+
+    # chart defaults: initialDelaySeconds 2 + periodSeconds 5 x failureThreshold 2
+    assert Settings().repro_settle_seconds >= 12

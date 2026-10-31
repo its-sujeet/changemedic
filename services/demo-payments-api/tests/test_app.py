@@ -67,3 +67,10 @@ def test_buggy_variant_is_a_real_regression():
     buggy_total = fee_v110.compute_total(5000, 250)
     assert buggy_total == 17500.0
     assert buggy_total > 10000
+
+
+def test_metrics_expose_request_series(client):
+    client.get("/healthz")
+    body = client.get("/metrics").text
+    assert 'http_requests_total{method="GET",path="/healthz",status="200"}' in body
+    assert "http_request_duration_seconds_bucket" in body
