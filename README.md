@@ -49,8 +49,10 @@ manual and slow. ChangeMedic automates that path and, critically, produces
 
 The console is at `http://localhost:8080/`: incident list, stage timeline,
 ranked hypotheses with their evidence references, the live traffic measurement,
-reproduction and remediation, and the rendered capsule report. `docs/demo.md` is
-a ten-minute script for showing it.
+reproduction and remediation, and the rendered capsule report. Each incident has
+its own URL (`#/incidents/<id>`), the list is searchable and filterable by
+status, and `j`/`k`, `/` and `r` work as navigation, search and refresh.
+`docs/demo.md` is a ten-minute script for showing it.
 
 Then break it:
 
