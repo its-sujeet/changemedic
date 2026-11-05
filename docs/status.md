@@ -230,8 +230,11 @@ in place (`replay.py`) but only exercised when a plan carries a replay spec.
    certify when no measurement was possible. The measurement is sealed as
    `verify/metrics.json`.
 5. The console is one static file served at `/` (`/api` keeps the JSON index):
-   incident list, stage timeline, ranked hypotheses with their evidence refs,
-   the metrics table, reproduction, remediation, and the rendered `report.md`.
+   searchable incident list, verdict card with confidence, pipeline track beside
+   the ranked hypotheses and their evidence refs, deployments against the change
+   set, live traffic, reproduction, remediation and evidence integrity, plus
+   Evidence / Report / Capsule tabs (the last renders `capsule.json`, the report
+   tab renders `report.md`). Incidents have their own URL (`#/incidents/<id>`).
    No framework, no CDN, no build step — it has to work in a closed cluster.
 6. `deploy/monitoring/` carries the `PrometheusRule` set for the five scenarios
    (with the `service`/`namespace` labels the webhook reads) and a Grafana
