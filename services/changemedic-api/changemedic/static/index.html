@@ -2363,6 +2363,15 @@ function githubSummary(project, conn) {
     "card-note",
     "GitHub → repository → Settings → Webhooks → Add webhook. Payload URL above, content type application/json, event 'push' (GitHub sends 'ping' when you save), and the same secret."
   ));
+  // `external_url` defaults to localhost, which is exactly what GitHub cannot
+  // reach. Saying so here beats a delivery log full of connect timeouts.
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)([:/]|$)/.test(conn.webhook_url || "")) {
+    box.append(el(
+      "div",
+      "card-note gh-warn",
+      "That URL points at localhost: GitHub cannot deliver to it. Set externalUrl (chart) / CM_EXTERNAL_URL to a URL GitHub can reach before adding the webhook."
+    ));
+  }
   return box;
 }
 

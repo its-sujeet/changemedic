@@ -428,6 +428,8 @@ changemedic`):
 | repo nobody connected | `200 {"ignored": …}` |
 | pulse (in-cluster) | `replayed 20 request(s) against payments-api/demo (POST /charge × 20)`, `0%` errors, p95 48–57 ms across samples; second call inside 5 s served from cache |
 | console | project page renders live pulse, onboarding checklist, GitHub card (form → summary → commits), agent card with 141-line manifest, copy/download; zero console errors; pulse timers cleared when navigating away |
+| in-cluster | the `changemedic` pod was rebuilt and rolled out with this code: the new tables were created on the PVC database, `GET /projects/orders-api-orders/github` answered, a signed push from outside the pod recorded a commit, and the console at `:8081` showed pulse (20/20 requests, p95 10 ms), checklist 5/5 and the git commit; zero console errors |
+| webhook URL honesty | in-cluster `externalUrl` is still `http://localhost:8080`, so the GitHub card warns that GitHub cannot deliver to it instead of presenting it as ready |
 
 Two defects found by looking rather than by testing:
 

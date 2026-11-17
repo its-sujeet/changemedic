@@ -138,7 +138,9 @@ curl -s -X POST localhost:8080/projects/orders-api-orders/github/test
 ```
 
 Point the repository's webhook at `POST /webhooks/github` (content type
-`application/json`, event `push`). A push does exactly two things: the commit is
+`application/json`, event `push`); the URL shown in the console comes from
+`CM_EXTERNAL_URL` / `externalUrl`, and the card says so when it still points at
+localhost, which GitHub cannot reach. A push does exactly two things: the commit is
 recorded against the project (evidence for the next incident), and, when a token
 and workflow are configured, `workflow_dispatch` starts the deploy pipeline the
 team already trusts. ChangeMedic never deploys on its own, and the ledger still
