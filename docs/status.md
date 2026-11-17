@@ -514,6 +514,7 @@ Observed on a low-cost EC2 host (not EKS), 2026-11-17:
 | real GitHub push | ChangeMedic exposed on EC2 NodePort `30080` (`externalUrl=http://13.204.70.175:30080`), webhook installed in the demo repo with secret `s3cret`; push `78fafff` delivered `OK`, commit recorded with linked revision 4, `workflow_dispatch` started deploy workflow → success → deploy reported to the ledger |
 | revert / rollback | approved remediation ran `helm rollback checkout-api -> revision 3`; stage 8 first failed because the chart's generated Service name did not match the project's `service` field. Added `fullnameOverride=checkout-api` to the demo chart, restored health; live pulse then read 20 requests / 0 errors, and a fresh alert created a new incident |
 | control-plane metrics | `GET /metrics/` on the public endpoint showed `cm_http_requests_total`, `cm_incidents_total{project="checkout-api-demo",severity="critical",source="alertmanager"}`, `cm_deployments_total`, `cm_pulse_probes_total`, `cm_webhooks_total`, stage histograms and `process_resident_memory_bytes` |
+| UI clarity pass | commit history now uses the same tag/detail card shape as Deployments (`latest` / `push`, release and incident badges); an unclassified incident says "cause not proven yet" with the next action, and deployment images render as short `name:tag` instead of full digests. Rebuilt/rolled out on EC2 and verified by browser screenshots |
 
 ## Remaining work
 

@@ -472,7 +472,19 @@
   .history-row { grid-template-columns: 88px minmax(0, 1fr) auto; padding-top: 11px; padding-bottom: 11px; }
   .history-row .c-msg { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .history-row .meta { white-space: normal; }
-  .c-badges { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
+  /* Commit history uses the same left-tag / right-detail shape as Deployments. */
+  .commit-row {
+    display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 10px;
+    padding: 10px; border: 1px solid var(--line); border-radius: 9px;
+    background: rgba(10, 17, 25, .5); align-items: start;
+  }
+  .commit-row.latest { border-color: rgba(110, 168, 254, .4); background: rgba(110, 168, 254, .05); }
+  .commit-row .tag { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); padding-top: 2px; }
+  .commit-row .c-msg { font-size: 12.5px; font-weight: 550; overflow-wrap: anywhere; }
+  .commit-row .c-msg a { color: var(--accent); }
+  .commit-row .sub { font-size: 11.5px; color: var(--faint); margin-top: 3px; overflow-wrap: anywhere; }
+  .c-badges { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+  .commit-list { display: grid; gap: 8px; padding: 12px; }
   .notice {
     margin-top: 10px; padding: 9px 11px; border-radius: 9px;
     border: 1px solid rgba(245, 184, 61, .35); background: rgba(245, 184, 61, .07);
@@ -1431,13 +1443,21 @@ function verdictCard(detail) {
 
   const main = el("div", "verdict-main");
   main.append(el("div", "verdict-label", "diagnosis"));
-  const cls = el("div", "verdict-class" + (top ? "" : " none"), top ? top.fault_class : "unclassified");
+  const cls = el("div", "verdict-class" + (top ? "" : " none"), top ? top.fault_class : "cause not proven yet");
   main.append(cls);
-  main.append(el("div", "verdict-why", top
+  const why = top
     ? top.statement
     : detail.capsule_path
-      ? "No rule matched the collected evidence — the capsule is still intact."
-      : "Not investigated yet. The console has nothing to show until stage 5."));
+      ? "The evidence does not prove a specific fault class, so no fix was proposed. The capsule is sealed and intact — nothing was guessed."
+      : "Not investigated yet. The console has nothing to show until stage 5.";
+  main.append(el("div", "verdict-why", why));
+  if (!top && detail.capsule_path) {
+    main.append(el(
+      "div",
+      "card-note",
+      "Next: if the service is still failing, press Re-investigate (or send a fresh alert). If it is healthy now, this alert was likely a false alarm."
+    ));
+  }
   inner.append(main);
 
   const side = el("div", "verdict-side");
@@ -1467,6 +1487,18 @@ function verdictCard(detail) {
   return c;
 }
 
+function shortImage(image) {
+  const text = String(image || "");
+  const name = text.split("/").pop().split("@")[0].split(":")[0] || "image";
+  const digest = text.indexOf("@sha256:");
+  const tag = digest >= 0
+    ? "sha256:" + text.slice(digest + 8, digest + 20)
+    : text.lastIndexOf(":") > text.lastIndexOf("/")
+      ? text.slice(text.lastIndexOf(":") + 1)
+      : "?";
+  return name + ":" + tag;
+}
+
 function deploymentCard(detail) {
   const c = card("Deployments", { half: true });
   const body = c.querySelector(".card-body");
@@ -1488,7 +1520,7 @@ function deploymentCard(detail) {
       info.append(el("div", "img muted", "unknown"));
     } else {
       const image = d.image || ((d.image_repo || "") + ":" + (d.image_tag || ""));
-      const img = el("div", "img", image);
+      const img = el("div", "img", shortImage(image));
       img.title = image;
       info.append(img);
       const meta = el("div", "sub");
@@ -1672,7 +1704,7 @@ function hypothesesCard(detail) {
   const body = c.querySelector(".card-body");
   body.className = "card-body tight";
   if (!hyps.length) {
-    body.append(el("div", "empty", "No rule matched the collected evidence"));
+    body.append(el("div", "empty", "No ranked cause — the evidence did not match a fault rule."));
     return c;
   }
   hyps.forEach((h, index) => {
@@ -3066,48 +3098,51 @@ async function showCommits(slug) {
   }
 }
 
-function commitRow(commit) {
-  const row = el("div", "commit history-row");
-  const sha = el(commit.url ? "a" : "span", "sha", commit.short);
+function commitRow(commit, latest) {
+  const row = el("div", "commit-row" + (latest ? " latest" : ""));
+  row.append(el("div", "tag", latest ? "latest" : "push"));
+  const info = el("div");
+  const msg = el("div", "c-msg");
+  const sha = el(commit.url ? "a" : "span", "mono", commit.short);
   if (commit.url) {
     sha.href = commit.url;
     sha.target = "_blank";
     sha.rel = "noopener";
     sha.title = commit.sha;
   }
-  row.append(sha);
-  const main = el("div", "msg");
-  main.append(el("div", "c-msg", commit.message || "(no message)"));
-  const meta = el("div", "meta", [
+  msg.append(sha);
+  msg.append(document.createTextNode("  " + (commit.message || "(no message)")));
+  info.append(msg);
+  const meta = el("div", "sub", [
     commit.author || "unknown author",
     (commit.ref || "").replace("refs/heads/", ""),
     fmtTime(commit.received_at),
+    "· " + ago(commit.received_at),
   ].filter(Boolean).join(" · "));
   meta.dataset.ago = commit.received_at;
-  main.append(meta);
+  info.append(meta);
   if ((commit.deployments || []).length) {
     const badges = el("div", "c-badges");
-    for (const dep of commit.deployments.slice(0, 3)) {
+    for (const dep of commit.deployments.slice(0, 4)) {
       badges.append(badge(
-        "rev " + (dep.revision ?? "?") + " · " + dep.status,
+        "release rev " + (dep.revision ?? "?") + " · " + dep.status,
         dep.status === "healthy" ? "ok" : dep.status === "failed" ? "bad" : "info"
       ));
     }
-    main.append(badges);
+    info.append(badges);
   }
   if ((commit.incidents || []).length) {
     const related = el("div", "c-badges");
-    for (const inc of commit.incidents.slice(0, 3)) {
-      const b = badge("incident " + inc.id.slice(-8), inc.status === "resolved" ? "ok" : "warn");
+    for (const inc of commit.incidents.slice(0, 4)) {
+      const b = badge("incident " + inc.id.slice(-8) + " · " + inc.status, inc.status === "resolved" ? "ok" : "warn");
       b.title = inc.title;
       b.style.cursor = "pointer";
       b.addEventListener("click", () => select(inc.id));
       related.append(b);
     }
-    main.append(related);
+    info.append(related);
   }
-  row.append(main);
-  row.append(el("span", "meta", ago(commit.received_at)));
+  row.append(info);
   return row;
 }
 
@@ -3196,14 +3231,14 @@ function refreshCommitList(slug) {
     return;
   }
   let day = "";
-  const box = el("div", "commits");
-  for (const commit of rows) {
+  const box = el("div", "commit-list");
+  for (const [index, commit] of rows.entries()) {
     const date = (commit.received_at || "").slice(0, 10) || "unknown date";
     if (date !== day) {
       day = date;
       box.append(el("div", "section-label", date));
     }
-    box.append(commitRow(commit));
+    box.append(commitRow(commit, index === 0));
   }
   card.append(box);
 }
