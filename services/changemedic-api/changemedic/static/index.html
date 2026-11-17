@@ -430,7 +430,78 @@
   .rules td.f { font-family: var(--mono); font-size: 11.5px; }
 
   /* ---------- developer integrations ---------- */
-  .gh-form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+  .section-label {
+    grid-column: 1 / -1; margin: 10px 2px -2px;
+    font-size: 11px; letter-spacing: .09em; text-transform: uppercase; color: var(--faint);
+  }
+  .step-badge {
+    display: grid; place-items: center; width: 19px; height: 19px; flex: none;
+    border-radius: 50%; border: 1px solid var(--line-2); background: var(--panel-2);
+    font: 600 10.5px var(--mono); color: var(--dim);
+  }
+  .card.flash { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), var(--shadow); }
+  .card-lead { margin: 0 0 13px; color: var(--dim); font-size: 12.5px; max-width: 78ch; }
+  .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .step {
+    display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 10px;
+    padding: 13px 15px; align-items: start; border-right: 1px solid var(--line);
+  }
+  .step:last-child { border-right: 0; }
+  .step .step-num {
+    display: grid; place-items: center; width: 21px; height: 21px; border-radius: 50%;
+    border: 1px solid var(--line-2); background: var(--panel-2);
+    font: 600 10.5px var(--mono); color: var(--faint);
+  }
+  .step.done .step-num { color: var(--ok); border-color: rgba(69, 212, 131, .45); background: rgba(69, 212, 131, .09); }
+  .step.current .step-num { color: var(--accent); border-color: rgba(110, 168, 254, .5); background: rgba(110, 168, 254, .1); }
+  .step-title { font-weight: 600; font-size: 12.5px; line-height: 1.4; }
+  .step-detail { color: var(--dim); font-size: 11.5px; margin-top: 2px; overflow-wrap: anywhere; }
+  .step-act { margin-top: 8px; }
+  .step-act .btn { padding: 3px 9px; font-size: 11.5px; }
+  .pulse-verdict { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; margin-bottom: 13px; }
+  .pulse-verdict .dot { width: 9px; height: 9px; flex: none; }
+  .pulse-verdict.good .dot { background: var(--ok); box-shadow: 0 0 0 4px rgba(69, 212, 131, .12); }
+  .pulse-verdict.bad { color: var(--bad); }
+  .pulse-verdict.bad .dot { background: var(--bad); box-shadow: 0 0 0 4px rgba(255, 107, 107, .14); }
+  .notice {
+    margin-top: 10px; padding: 9px 11px; border-radius: 9px;
+    border: 1px solid rgba(245, 184, 61, .35); background: rgba(245, 184, 61, .07);
+    color: #f2dcaa; font-size: 11.5px; overflow-wrap: anywhere;
+  }
+  .notice.bad { border-color: rgba(255, 107, 107, .4); background: rgba(255, 107, 107, .07); color: #ffc9c9; }
+  .repo-line { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+  .repo-line .mono { font-size: 13.5px; font-weight: 600; }
+  .push-line { margin-top: 6px; color: var(--dim); font-size: 12.5px; }
+  .hookbox {
+    margin-top: 13px; padding: 12px 13px; display: grid; gap: 9px;
+    border: 1px solid var(--line); border-radius: 10px; background: rgba(10, 17, 25, .45);
+  }
+  .hook-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .hook-label { font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+  .hook-url {
+    display: flex; align-items: center; gap: 8px; padding: 7px 10px;
+    background: #080d14; border: 1px solid var(--line-2); border-radius: 8px;
+    font-family: var(--mono); font-size: 11.5px; color: #b9c9da; overflow-wrap: anywhere;
+  }
+  .hook-url .copy { margin-left: auto; flex: none; }
+  .hook-steps { margin: 0; padding-left: 18px; color: var(--dim); font-size: 12px; display: grid; gap: 3px; }
+  .alert-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 11px; }
+  .alert-chip {
+    font-family: var(--mono); font-size: 11px; color: var(--dim);
+    background: #0a1119; border: 1px solid var(--line); border-radius: 6px; padding: 2px 7px;
+  }
+  .subdetails { margin-top: 12px; border-top: 1px dashed var(--line); }
+  .subdetails > summary {
+    cursor: pointer; list-style: none; padding: 9px 0 0; color: var(--faint);
+    font-size: 11.5px; display: flex; gap: 7px; align-items: center;
+  }
+  .subdetails > summary::-webkit-details-marker { display: none; }
+  .subdetails > summary::before { content: "▸"; font-size: 10px; }
+  .subdetails[open] > summary::before { content: "▾"; }
+  .subdetails > summary:hover { color: var(--fg); }
+  .subdetails .kv { margin-top: 11px; }
+  .subdetails .gh-actions { margin-top: 11px; }
+  .gh-form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; max-width: 720px; }
   .field { display: grid; gap: 4px; font-size: 11.5px; color: var(--dim); min-width: 0; }
   .field.full, .gh-form .full { grid-column: 1 / -1; }
   .field input[type=text], .field input[type=password], .field input[type=url] {
@@ -529,6 +600,10 @@
     .card.half { grid-column: span 12; }
     .verdict { grid-template-columns: 1fr; }
     .verdict-main { border-right: 0; border-bottom: 1px solid var(--line); }
+    .steps { grid-template-columns: 1fr; }
+    .step { border-right: 0; border-bottom: 1px solid var(--line); }
+    .step:last-child { border-bottom: 0; }
+    .tiles, .tiles.pulse { grid-template-columns: 1fr 1fr; }
   }
   @media (max-width: 860px) {
     .shell { grid-template-columns: 1fr; }
@@ -541,7 +616,10 @@
       background: transparent; color: var(--dim); cursor: pointer; flex: none;
     }
     .wrap { padding: 18px 16px 60px; }
-    .tiles { grid-template-columns: 1fr 1fr; }
+    .tiles, .tiles.pulse { grid-template-columns: 1fr 1fr; }
+    .steps { grid-template-columns: 1fr; }
+    .step { border-right: 0; border-bottom: 1px solid var(--line); }
+    .step:last-child { border-bottom: 0; }
     .brand-sub { display: none; }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -1612,6 +1690,14 @@ function section(title, right) {
   return box;
 }
 
+// A card that is one numbered step of the setup flow. The number stays in the
+// heading so a developer can match the step list to the card it opens.
+function sectionStep(number, title, right) {
+  const box = section(title, right);
+  box.querySelector(".card-head").prepend(el("span", "step-badge", String(number)));
+  return box;
+}
+
 function evidence(detail) {
   const capsule = detail.capsule || {};
   const root = el("div");
@@ -1849,49 +1935,47 @@ function projectPage() {
   head.append(top);
 
   const chips = el("div", "head-chips");
-  chips.append(badge(project.enabled ? "enabled" : "disabled", project.enabled ? "ok" : "dim"));
+  chips.append(badge(project.enabled ? "monitoring on" : "monitoring paused", project.enabled ? "ok" : "warn"));
   chips.append(badge(
-    project.incident_count + (project.incident_count === 1 ? " incident" : " incidents"),
+    project.incident_count === 0
+      ? "no incidents"
+      : project.incident_count + (project.incident_count === 1 ? " incident" : " incidents") +
+        (project.open_count ? " · " + project.open_count + " open" : ""),
     project.open_count ? "warn" : "dim"
   ));
-  chips.append(badge(project.probe ? "probe configured" : "no probe", project.probe ? "ok" : "warn"));
-  const allowed = project.allowed_namespaces.includes(project.namespace);
-  chips.append(badge(
-    "namespace " + (allowed ? "allowed" : "not allowed"),
-    allowed ? "ok" : "bad"
-  ));
+  chips.append(badge(project.probe ? "probe ready" : "no probe", project.probe ? "ok" : "warn"));
   head.append(chips);
   wrap.append(head);
 
   const bar = el("div", "toolbar");
-  const checkBtn = el("button", "btn", state.checking ? "Checking…" : "Check wiring");
-  checkBtn.type = "button";
-  checkBtn.disabled = state.checking;
-  checkBtn.title = "Probe, policy allowlist, ledger and cluster access — one read-only pass";
-  checkBtn.addEventListener("click", () => runCheck(project.id));
-  bar.append(checkBtn);
-
-  const investigate = el("button", "btn", "Investigate now");
+  const investigate = el("button", "btn primary", "Investigate now");
   investigate.type = "button";
   investigate.title = "Collect evidence for this service right now, without waiting for an alert";
   investigate.addEventListener("click", () => startIncident(project.id));
   bar.append(investigate);
 
-  const toggle = el("button", "btn", project.enabled ? "Disable" : "Enable");
-  toggle.type = "button";
-  toggle.addEventListener("click", () => setEnabled(project, !project.enabled));
-  bar.append(toggle);
+  const checkBtn = el("button", "btn", state.checking ? "Checking…" : "Run setup check");
+  checkBtn.type = "button";
+  checkBtn.disabled = state.checking;
+  checkBtn.title = "Probe, policies and cluster access — one read-only pass";
+  checkBtn.addEventListener("click", () => runCheck(project.id));
+  bar.append(checkBtn);
 
-  const edit = el("button", "btn btn-ghost", "Edit probe / policies");
+  const edit = el("button", "btn btn-ghost", "Probe & policies");
   edit.type = "button";
   edit.addEventListener("click", () => openProjectModal(project));
   bar.append(edit);
+
+  const toggle = el("button", "btn btn-ghost", project.enabled ? "Pause monitoring" : "Resume monitoring");
+  toggle.type = "button";
+  toggle.addEventListener("click", () => setEnabled(project, !project.enabled));
+  bar.append(toggle);
 
   const remove = el("button", "btn btn-ghost", "Delete");
   remove.type = "button";
   remove.disabled = project.incident_count > 0;
   remove.title = project.incident_count
-    ? "Projects with incidents are disabled, not deleted, so the record survives"
+    ? "Projects with incidents are paused, not deleted, so the record survives"
     : "Remove this project";
   remove.addEventListener("click", () => deleteProject(project));
   bar.append(remove);
@@ -1899,12 +1983,14 @@ function projectPage() {
 
   const grid = el("div", "grid");
 
-  // Developer surface first: what is live, where the code comes from, what to
-  // install. The operator material (wiring, check, policy) follows it.
-  grid.append(pulseCard(project));
+  // Developer surface first: how to get set up, what is live, where the code
+  // comes from, what to install. The operator material follows it.
   grid.append(onboardingCard(project));
+  grid.append(pulseCard(project));
   grid.append(githubCard(project));
   grid.append(agentCard(project));
+
+  grid.append(el("div", "section-label", "Operator details"));
 
   const connection = section("Wiring", chip(project.kubeconfig ? "named kubeconfig" : "in-cluster"));
   connection.classList.add("half");
@@ -1933,7 +2019,7 @@ function projectPage() {
   grid.append(connection);
 
   const checkCard = section(
-    "Onboarding check",
+    "Wiring check",
     chip(state.checks ? (state.checks.ok ? "all wired" : "problems") : "not run")
   );
   checkCard.classList.add("half");
@@ -1953,7 +2039,7 @@ function projectPage() {
     checkCard.append(el(
       "div",
       "card-body muted",
-      "Run the check to see whether a probe, a policy allowlist, a last-good revision and cluster access are all in place."
+      "Run the check to see whether the probe, the namespace allowlist, a last-good revision and cluster access are all in place."
     ));
   }
   grid.append(checkCard);
@@ -2057,57 +2143,84 @@ function refreshIntegrationCards(only) {
 
 // -- onboarding checklist ------------------------------------------------------
 
+function jumpToCard(id) {
+  const card = document.getElementById(id);
+  if (!card) return;
+  card.scrollIntoView({ behavior: "smooth", block: "start" });
+  card.classList.add("flash");
+  setTimeout(() => card.classList.remove("flash"), 1400);
+}
+
 function onboardingCard(project) {
   const conn = state.github;
+  const connected = Boolean(conn && conn.connected);
   const commits = (conn && conn.commits) || [];
-  const steps = [
-    { name: "Project registered", detail: project.service + " in " + project.namespace, ok: true },
-    {
-      name: "Probe configured",
-      detail: project.probe
-        ? project.probe.method + " " + project.probe.path + " is what stages 2, 6 and 8 replay"
-        : "set one to measure traffic and reproduce a regression",
-      ok: Boolean(project.probe),
-    },
-    {
-      name: "Repository connected",
-      detail: conn && conn.connected
-        ? conn.repo + " · " + conn.branch
-        : "connect one below, or push a webhook at this project",
-      ok: Boolean(conn && conn.connected),
-    },
-    {
-      name: "Push received",
-      detail: commits.length
-        ? commits[0].short + " · " + commits[0].message
-        : conn && conn.connected
-          ? "nothing pushed since the repository was connected"
-          : "connect a repository to record pushes",
-      ok: commits.length > 0,
-    },
-    {
-      name: "Agent generated",
-      detail: state.agent
-        ? state.agent.alerts.length + " alerts · kubectl apply -f " + state.agent.filename
-        : "generating from the project",
-      ok: Boolean(state.agent),
-    },
-  ];
-  const done = steps.filter((step) => step.ok).length;
-  const card = section("Onboarding", chip(done + "/" + steps.length + " done"));
+  const agent = state.agent;
+
+  const overall = !connected
+    ? { text: "not connected", tone: "warn" }
+    : commits.length
+      ? { text: "receiving pushes", tone: "ok" }
+      : { text: "waiting for the first push", tone: "info" };
+
+  const card = section("Get set up", chip(overall.text, overall.tone));
   card.id = "onboarding-card";
-  card.classList.add("half");
-  const list = el("div", "checks");
-  for (const step of steps) {
-    const row = el("div", "check " + (step.ok ? "ok" : "pending"));
-    row.append(el("div", "mark", step.ok ? "✓" : "○"));
+  const steps = el("div", "steps");
+
+  const step = (number, title, detail, cls, action) => {
+    const node = el("div", "step " + (cls || ""));
+    node.append(el("span", "step-num", String(number)));
     const main = el("div");
-    main.append(el("div", "cname", step.name));
-    main.append(el("div", "cdetail", step.detail));
-    row.append(main);
-    list.append(row);
-  }
-  card.append(list);
+    main.append(el("div", "step-title", title));
+    main.append(el("div", "step-detail", detail));
+    if (action) {
+      const wrap = el("div", "step-act");
+      const btn = el("button", "btn btn-ghost", action.label);
+      btn.type = "button";
+      btn.addEventListener("click", action.onClick);
+      wrap.append(btn);
+      main.append(wrap);
+    }
+    node.append(main);
+    steps.append(node);
+  };
+
+  step(
+    1,
+    "Connect your repository",
+    connected
+      ? conn.repo + " · " + conn.branch
+      : "Link the GitHub repo that deploys this service.",
+    connected ? "done" : "current",
+    { label: connected ? "Manage" : "Connect", onClick: () => jumpToCard("github-card") }
+  );
+
+  step(
+    2,
+    "Add the webhook in GitHub",
+    !connected
+      ? "Available once a repository is connected."
+      : commits.length
+        ? commits.length + (commits.length === 1 ? " push received" : " pushes received") +
+          " · latest " + commits[0].short
+        : "Copy the URL below into the repository's webhook settings.",
+    connected && commits.length ? "done" : connected ? "current" : "",
+    connected
+      ? { label: commits.length ? "View" : "Show URL", onClick: () => jumpToCard("github-card") }
+      : null
+  );
+
+  step(
+    3,
+    "Install the monitoring agent",
+    agent
+      ? agent.alerts.length + " alerts" + (agent.probe ? " + the probe, in one file" : " in one file")
+      : "Generating from the project…",
+    agent ? "" : "current",
+    agent ? { label: "Get file", onClick: () => jumpToCard("agent-card") } : null
+  );
+
+  card.append(steps);
   return card;
 }
 
@@ -2121,7 +2234,7 @@ function tile(label, value, tone, note) {
   return node;
 }
 
-function paintPulseInto(box) {
+function paintPulseInto(box, project) {
   clear(box);
   const data = state.pulse;
   if (!data) {
@@ -2130,40 +2243,79 @@ function paintPulseInto(box) {
   }
   const r = data.reading || {};
   if (!data.available) {
-    box.append(el("div", "muted", data.detail || "No measurement available."));
-    box.append(el("div", "pulse-note", "refreshes every 5s" + (data.at ? " · checked " + ago(data.at) : "")));
+    const hasProbe = Boolean(project && project.probe);
+    if (hasProbe) {
+      box.append(el("div", "muted", data.detail || "No measurement available."));
+    } else {
+      box.append(el("div", "muted", "No probe yet — there is nothing to measure."));
+      box.append(el(
+        "div",
+        "pulse-note",
+        "A probe is a request ChangeMedic replays to see whether the service still answers. Without one there is nothing to measure or reproduce."
+      ));
+      const actions = el("div", "gh-actions");
+      const add = el("button", "btn", "Add a probe");
+      add.type = "button";
+      add.addEventListener("click", () => openProjectModal(project));
+      actions.append(add);
+      box.append(actions);
+    }
+    if (data.at) box.append(el("div", "pulse-note", "Last attempt " + ago(data.at) + "."));
     return;
   }
+
+  const total = r.requests || 0;
+  const errors = r.errors || 0;
+  const verdict = el("div", "pulse-verdict " + (errors ? "bad" : total ? "good" : ""));
+  verdict.append(el("span", "dot"));
+  verdict.append(el("span", null, errors
+    ? errors + " of " + total + " test requests failed"
+    : total
+      ? "All " + total + " test requests succeeded"
+      : "No test requests were sent"));
+  box.append(verdict);
+
+  const codes = r.status_counts && Object.keys(r.status_counts).length
+    ? Object.entries(r.status_counts).map(([code, n]) => code + " × " + n).join(" · ")
+    : "no status codes yet";
   const tiles = el("div", "tiles pulse");
-  const errorRate = r.error_rate;
+  tiles.append(tile("requests sent", String(total), "", codes));
   tiles.append(tile(
-    "error rate",
-    pct(errorRate),
-    (errorRate || 0) > 0.2 ? "bad" : "good",
-    (r.errors || 0) + " of " + (r.requests || 0) + " replayed"
+    "failed",
+    String(errors),
+    errors ? "bad" : "good",
+    errors && total
+      ? Math.round((errors / total) * 100) + "% of requests"
+      : "none — every request succeeded"
   ));
   tiles.append(tile(
-    "p95",
+    "response time",
     r.p95_ms == null ? "—" : Math.round(r.p95_ms) + " ms",
     (r.p95_ms || 0) > 500 ? "bad" : "",
-    "mean " + (r.mean_ms == null ? "—" : Math.round(r.mean_ms) + " ms")
-  ));
-  tiles.append(tile(
-    "requests",
-    r.requests == null ? "—" : String(r.requests),
-    "",
-    r.status_counts && Object.keys(r.status_counts).length
-      ? Object.entries(r.status_counts).map(([code, n]) => code + "×" + n).join(" ")
-      : "no status codes"
+    [
+      r.p95_ms == null ? "" : "95% were faster",
+      r.mean_ms == null ? "" : "average " + Math.round(r.mean_ms) + " ms",
+    ].filter(Boolean).join(" · ")
   ));
   box.append(tiles);
-  box.append(el("div", "pulse-note", (data.detail || "") + (data.at ? " · " + ago(data.at) : "")));
-  if (r.first_error_body) box.append(el("div", "pulse-note gh-bad", trunc(r.first_error_body, 240)));
+
+  const probe = project && project.probe
+    ? project.probe.method + " " + project.probe.path + " · " +
+      (project.probe.requests || total) + " requests"
+    : "";
+  box.append(el("div", "pulse-note",
+    [probe, "re-measured every 5 s", data.at ? "checked " + ago(data.at) : ""]
+      .filter(Boolean)
+      .join(" · ")));
+
+  if (r.first_error_body) {
+    box.append(el("div", "pulse-note gh-bad", "First error response: " + trunc(r.first_error_body, 240)));
+  }
 }
 
 function paintPulse() {
   const box = document.getElementById("pulse-body");
-  if (box) paintPulseInto(box);
+  if (box) paintPulseInto(box, currentProject());
   const chipNode = document.getElementById("pulse-chip");
   if (!chipNode) return;
   const data = state.pulse;
@@ -2178,13 +2330,12 @@ function pulseCard(project) {
   const chipNode = el("span", "chip");
   chipNode.id = "pulse-chip";
   right.append(chipNode);
-  const card = section("Live pulse", right);
+  const card = section("Right now", right);
   card.id = "pulse-card";
-  card.classList.add("half");
   const body = el("div", "card-body");
   body.id = "pulse-body";
   card.append(body);
-  paintPulseInto(body);
+  paintPulseInto(body, project);
   const data = state.pulse;
   clear(chipNode);
   chipNode.className = "chip" + (data && data.available ? " live" : "");
@@ -2289,46 +2440,22 @@ function field(label, opts) {
 
 function githubSummary(project, conn) {
   const box = el("div");
-  const kv = el("dl", "kv");
-  kvRow(kv, "repository", mono(conn.repo));
-  kvRow(kv, "branch", mono(conn.branch));
-  kvRow(kv, "on push", conn.dispatch && conn.workflow
-    ? "record the commit, then start " + conn.workflow
-    : "record the commit only");
-  const hook = el("span");
-  hook.append(mono(conn.webhook_url));
-  const copyHook = iconButton("copy", "Copy the webhook URL");
-  copyHook.addEventListener("click", () => copy(conn.webhook_url, "webhook URL"));
-  hook.append(" ", copyHook);
-  kvRow(kv, "webhook", hook);
-  kvRow(kv, "events", mono((conn.webhook_events || ["push"]).join(", ")));
-  kvRow(
-    kv,
-    "signature",
-    conn.verified
-      ? el("span", "gh-ok", "X-Hub-Signature-256 verified with this connection's secret")
-      : el("span", "gh-warn", "no secret: pushes are accepted unverified")
-  );
-  kvRow(
-    kv,
-    "token",
-    conn.has_token
-      ? "stored (write-only)"
-      : el("span", "gh-warn", "none — pushes are recorded, no workflow is started")
-  );
-  if (conn.checked_at) {
-    const check = el("span");
-    const ok = String(conn.check_detail || "").startsWith("ok");
-    check.append(el("span", ok ? "gh-ok" : "gh-bad", conn.check_detail || "no detail"));
-    check.append(el("span", "faint", " · " + ago(conn.checked_at)));
-    kvRow(kv, "last test", check);
-  }
-  box.append(kv);
+
+  const line = el("div", "repo-line");
+  line.append(el("span", "mono", conn.repo));
+  line.append(badge("branch " + conn.branch, "info"));
+  if (conn.has_token) line.append(badge("token saved", "dim"));
+  box.append(line);
+
+  const willDispatch = conn.dispatch && Boolean(conn.workflow);
+  box.append(el("div", "push-line", willDispatch
+    ? "On every push: record the commit, then start " + conn.workflow + " in GitHub Actions."
+    : "On every push: record the commit here. No workflow is started."));
 
   const actions = el("div", "gh-actions");
   const test = el("button", "btn", "Test connection");
   test.type = "button";
-  test.title = "Read the repository with the stored token";
+  test.title = "Read the repository with the saved token";
   test.addEventListener("click", () => testGithub(project, test));
   actions.append(test);
 
@@ -2341,37 +2468,90 @@ function githubSummary(project, conn) {
   });
   actions.append(edit);
 
-  if (conn.has_token || conn.verified) {
-    const clear = el("button", "btn btn-ghost", "Clear credentials");
-    clear.type = "button";
-    clear.title = "Remove the stored token and webhook secret";
-    clear.addEventListener("click", () => {
-      if (!window.confirm("Remove the stored token and webhook secret for " + project.id + "?")) return;
-      saveGithub(project, { repo: conn.repo, branch: conn.branch, workflow: conn.workflow, dispatch: conn.dispatch, token: "", secret: "" }, null);
-    });
-    actions.append(clear);
-  }
-
   const off = el("button", "btn btn-ghost", "Disconnect");
   off.type = "button";
   off.addEventListener("click", () => disconnectGithub(project, conn));
   actions.append(off);
   box.append(actions);
 
-  box.append(el(
-    "div",
-    "card-note",
-    "GitHub → repository → Settings → Webhooks → Add webhook. Payload URL above, content type application/json, event 'push' (GitHub sends 'ping' when you save), and the same secret."
-  ));
+  // Step 2 happens in GitHub's settings, so it reads as instructions with the
+  // URL ready to copy rather than as a list of connection fields.
+  const hook = el("div", "hookbox");
+  const top = el("div", "hook-top");
+  top.append(el("span", "hook-label", "Webhook · step 2"));
+  top.append(conn.verified ? badge("signed", "ok") : badge("unsigned", "warn"));
+  hook.append(top);
+  const url = el("div", "hook-url");
+  url.id = "webhook-url";
+  url.append(el("span", null, conn.webhook_url));
+  const copyHook = iconButton("copy", "Copy the webhook URL");
+  copyHook.addEventListener("click", () => copy(conn.webhook_url, "webhook URL"));
+  url.append(copyHook);
+  hook.append(url);
+
+  const steps = el("ol", "hook-steps");
+  steps.append(el("li", null, "In GitHub: Settings → Webhooks → Add webhook."));
+  steps.append(el("li", null, "Paste the URL and set Content type to application/json."));
+  steps.append(el("li", null, "Choose “Just the push event”. GitHub sends a ping when you save."));
+  steps.append(el("li", null, conn.verified
+    ? "Set Secret to the value saved here — pushes without it are refused."
+    : "Leave Secret empty, or save one here to require signed pushes."));
+  hook.append(steps);
+  box.append(hook);
+
   // `external_url` defaults to localhost, which is exactly what GitHub cannot
   // reach. Saying so here beats a delivery log full of connect timeouts.
   if (/^https?:\/\/(localhost|127\.0\.0\.1)([:/]|$)/.test(conn.webhook_url || "")) {
     box.append(el(
       "div",
-      "card-note gh-warn",
-      "That URL points at localhost: GitHub cannot deliver to it. Set externalUrl (chart) / CM_EXTERNAL_URL to a URL GitHub can reach before adding the webhook."
+      "notice",
+      "This URL points at localhost, which GitHub cannot reach. Set externalUrl in the chart (or CM_EXTERNAL_URL) to a public URL, then reload this page."
     ));
   }
+  if (willDispatch && !conn.has_token) {
+    box.append(el(
+      "div",
+      "notice",
+      "No GitHub token is saved, so " + conn.workflow + " cannot be started yet. Use Edit to add one."
+    ));
+  }
+
+  const det = el("details", "subdetails");
+  det.append(el("summary", null, "Connection details"));
+  const kv = el("dl", "kv");
+  kvRow(kv, "events", mono((conn.webhook_events || ["push"]).join(", ")));
+  kvRow(
+    kv,
+    "push signature",
+    conn.verified
+      ? el("span", "gh-ok", "verified with this connection's secret")
+      : el("span", "gh-warn", "not verified — any caller can post a push")
+  );
+  kvRow(
+    kv,
+    "GitHub token",
+    conn.has_token ? el("span", "gh-ok", "saved, never shown again") : el("span", "gh-warn", "none")
+  );
+  if (conn.checked_at) {
+    const check = el("span");
+    const ok = String(conn.check_detail || "").startsWith("ok");
+    check.append(el("span", ok ? "gh-ok" : "gh-bad", conn.check_detail || "no detail"));
+    check.append(el("span", "faint", " · " + ago(conn.checked_at)));
+    kvRow(kv, "last test", check);
+  }
+  det.append(kv);
+  if (conn.has_token || conn.verified) {
+    const row = el("div", "gh-actions");
+    const clear = el("button", "btn btn-ghost", "Clear saved token & secret");
+    clear.type = "button";
+    clear.addEventListener("click", () => {
+      if (!window.confirm("Remove the saved token and webhook secret for " + project.id + "?")) return;
+      saveGithub(project, { repo: conn.repo, branch: conn.branch, workflow: conn.workflow, dispatch: conn.dispatch, token: "", secret: "" }, null);
+    });
+    row.append(clear);
+    det.append(row);
+  }
+  box.append(det);
   return box;
 }
 
@@ -2387,21 +2567,25 @@ function githubForm(project, conn) {
 
   form.append(field("Repository", {
     name: "repo", value: f.repo, placeholder: "acme/orders-api", required: true, full: true,
-    hint: "owner/name, a clone URL or an SSH remote all normalise to the same repository.",
+    hint: "owner/repo — a clone URL or SSH remote works too.",
   }));
-  form.append(field("Branch", { name: "branch", value: f.branch, placeholder: "main" }));
-  form.append(field("Workflow file", {
-    name: "workflow", value: f.workflow, placeholder: "deploy.yml (blank = record only)",
+  form.append(field("Branch", {
+    name: "branch", value: f.branch, placeholder: "main",
+    hint: "Pushes to this branch are recorded.",
   }));
-  form.append(field(conn && conn.has_token ? "Replace access token" : "Access token", {
+  form.append(field("Deploy workflow", {
+    name: "workflow", value: f.workflow, placeholder: "deploy.yml (optional)",
+    hint: "File in .github/workflows to start on each push.",
+  }));
+  form.append(field(conn && conn.has_token ? "Replace GitHub token" : "GitHub token", {
     name: "token", type: "password",
-    placeholder: conn && conn.has_token ? "stored — leave blank to keep" : "ghp_… (repo + workflow scope)",
-    hint: "Write-only: stored on the server, never sent back to this page.",
+    placeholder: conn && conn.has_token ? "saved — leave empty to keep" : "ghp_… (optional)",
+    hint: "Only needed to start the workflow. Stored write-only.",
   }));
   form.append(field("Webhook secret", {
-    name: "secret", type: "password",
-    placeholder: conn && conn.verified ? "stored — leave blank to keep" : "optional shared secret",
-    hint: "Verifies X-Hub-Signature-256. Blank uses the install default.",
+    name: "secret", type: "password", full: true,
+    placeholder: conn && conn.verified ? "saved — leave empty to keep" : "optional",
+    hint: "If set, GitHub must sign every push with it. Blank uses the install default.",
   }));
 
   const row = el("label", "switch full");
@@ -2410,7 +2594,7 @@ function githubForm(project, conn) {
   box.name = "dispatch";
   box.checked = f.dispatch;
   row.append(box);
-  row.append(el("span", null, "Start the workflow on push (workflow_dispatch)"));
+  row.append(el("span", null, "Start the deploy workflow on every push"));
   form.append(row);
 
   const actions = el("div", "gh-actions full");
@@ -2512,7 +2696,7 @@ function commitsBlock(conn) {
     wrap.append(el(
       "div",
       "card-foot",
-      "No pushes recorded yet. Push to " + conn.branch + " and the commit appears here within 15 s."
+      "No pushes yet. Push to " + conn.branch + " and the commit appears here within 15 seconds."
     ));
     return wrap;
   }
@@ -2549,14 +2733,18 @@ function githubCard(project) {
   const connected = Boolean(conn && conn.connected);
   const right = el("div", "field-row");
   right.append(connected ? badge("connected", "ok") : badge("not connected", "dim"));
-  if (connected && conn.has_token) right.append(badge("token", "info"));
-  const card = section("GitHub", right);
+  const card = sectionStep(1, "Connect your repository", right);
   card.id = "github-card";
 
   const body = el("div", "card-body");
   if (!conn && !state.githubEditing) {
     body.append(el("div", "muted", "Reading the connection…"));
   } else if (!connected || state.githubEditing) {
+    body.append(el(
+      "div",
+      "card-lead",
+      "Link the GitHub repository that deploys this service. Every push to the branch is recorded here, and ChangeMedic can start your deploy workflow."
+    ));
     body.append(githubForm(project, conn));
   } else {
     body.append(githubSummary(project, conn));
@@ -2586,16 +2774,12 @@ function agentCard(project) {
   const right = el("div", "field-row");
   if (data) {
     right.append(badge(data.alerts.length + " alerts", "info"));
-    right.append(badge(data.probe ? "probe included" : "no probe", data.probe ? "ok" : "warn"));
-    const copyBtn = el("button", "btn btn-ghost", "Copy");
-    copyBtn.type = "button";
-    copyBtn.addEventListener("click", () => copy(data.manifest, "agent manifest"));
-    const dl = el("button", "btn btn-ghost", "Download");
+    const dl = el("button", "btn", "Download file");
     dl.type = "button";
     dl.addEventListener("click", () => download(data.filename, data.manifest));
-    right.append(copyBtn, dl);
+    right.append(dl);
   }
-  const card = section("Agent for this deployment", right);
+  const card = sectionStep(3, "Install the monitoring agent", right);
   card.id = "agent-card";
   if (!data) {
     card.append(el("div", "card-body muted", "Generating from the project…"));
@@ -2604,10 +2788,11 @@ function agentCard(project) {
 
   const body = el("div", "card-body");
   body.append(el(
-    "div",
-    "muted",
-    "Apply this to the cluster that runs " + data.service + " in " + data.namespace +
-      ". It installs the alerts that carry service=" + data.service + " and the probe this project measures with."
+    "p",
+    "card-lead",
+    "One file adds " + data.alerts.length + " alerts for " + data.service + " in " + data.namespace +
+      (data.probe ? " and the probe this page measures with." : ".") +
+      " It does not touch your deployment."
   ));
   const cmd = el("div", "cmdline");
   cmd.append(mono("kubectl apply -f " + data.filename));
@@ -2616,16 +2801,31 @@ function agentCard(project) {
   cmd.append(copyCmd);
   body.append(cmd);
 
+  if (!data.probe) {
+    body.append(el(
+      "div",
+      "notice",
+      "This project has no probe, so the file contains alerts only. Add a probe and the probe is included on the next load."
+    ));
+  }
+
+  const alerts = el("div", "alert-list");
+  for (const name of data.alerts) alerts.append(el("span", "alert-chip", name));
+  body.append(alerts);
+
   if (data.notes && data.notes.length) {
+    const det = el("details", "subdetails");
+    det.append(el("summary", null, "How the alerts are wired"));
     const notes = el("ul", "agent-notes");
     for (const note of data.notes) notes.append(el("li", null, note));
-    body.append(notes);
+    det.append(notes);
+    body.append(det);
   }
   card.append(body);
 
   const details = el("details", "manifest-toggle");
   const lines = data.manifest.split("\n").length;
-  details.append(el("summary", null, "Manifest · " + data.filename + " · " + lines + " lines"));
+  details.append(el("summary", null, "Preview the file · " + data.filename + " · " + lines + " lines"));
   const pre = el("pre", "manifest");
   pre.textContent = data.manifest;
   details.append(pre);

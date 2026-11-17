@@ -139,7 +139,9 @@ and returns the same reading shape the pipeline uses. It is cached for 5 s
 in-process so a page polling every 5 s cannot queue probes; the console polls
 only while the project page is open and clears its timer on navigation. A project
 without a probe answers `available: false` with the reason — the same honesty
-stage 2 applies.
+stage 2 applies. The console turns the reading into one sentence and three
+numbers (requests sent, failed, response time), because "error rate 0.0%" answers
+a question nobody asked.
 
 ## 5. Pipeline
 
@@ -237,4 +239,4 @@ failure) could escape the blast radius. Out of scope; documented.
 | P7 metrics + console | **done** — `metrics.py`, `/` console, `deploy/monitoring/` |
 | P8 evaluation | **done** — `scripts/evaluate.py`, `docs/evaluation.md` (S1–S5 on Minikube) |
 | P9 projects | **done** — registry, per-project probe/policy/kubeconfig, ledger scoping, console project page, `GET /projects/{id}/check` |
-| P10 developer onboarding | **done** — repository connection + webhook push receiver, generated agent manifest, live pulse, console cards and checklist |
+| P10 developer onboarding | **done** — repository connection + webhook push receiver, generated agent manifest, live pulse, three-step console setup |

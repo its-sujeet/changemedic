@@ -153,8 +153,9 @@ useful.
 **2. Install the agent.** `GET /projects/<slug>/agent` renders one applyable
 file — a `PrometheusRule` whose alerts carry `service` and `namespace`, and a
 `ConfigMap` holding the same probe the project measures with. The console's agent
-card has Copy and Download; the manifest is generated from the project, so it
-cannot drift from what the service actually does.
+card lists the alerts, previews the file and downloads it; the manifest is
+generated from the project, so it cannot drift from what the service actually
+does.
 
 ```bash
 curl -s localhost:8080/projects/orders-api-orders/agent | jq -r .manifest \
@@ -164,12 +165,16 @@ kubectl apply -f orders-api-orders-changemedic-agent.yaml
 
 **3. Watch the pulse.** `GET /projects/<slug>/pulse` replays the project's probe
 once and returns the reading (error rate, p95, status codes, first error body),
-cached for 5 s in-process so a polling page cannot queue probes. The console polls
-it only while the project page is open, and stops the moment you navigate away.
+cached for 5 s in-process so a polling page cannot queue probes. The console's
+**Right now** card turns it into one sentence — "All 20 test requests succeeded" —
+plus request count, failures and response time, and polls only while the project
+page is open, stopping the moment you navigate away.
 
-The page also carries an onboarding checklist — registered, probe, repository,
-first push, agent — each row ticking from what the API just returned, so "why is
-this not monitored yet" has one answer on one screen.
+The page opens with a **Get set up** strip — connect the repository, add the
+webhook, install the agent — where each step shows what the API last returned and
+jumps to the card that does the work, so "why is this not monitored yet" has one
+answer on one screen. Operator material (wiring, setup check, policy,
+`policies.yaml`) sits below it, under an **Operator details** label.
 
 ## Any-cluster install
 

@@ -398,9 +398,9 @@ three surfaces that make onboarding self-service, per project:
   labelled `service`/`namespace`, plus a `ConfigMap` carrying the project's
   probe.
 - **`/projects/{slug}/pulse` + console cards** — one bounded probe, cached 5 s
-  in-process, polled by the console only while the project page is open; plus an
-  onboarding checklist (registered, probe, repository, first push, agent) and
-  commit list.
+  in-process, polled by the console only while the project page is open; plus a
+  three-step **Get set up** strip (repository, webhook, agent), a plain-language
+  **Right now** reading and the commit list.
 
 Two decisions worth recording:
 
@@ -439,6 +439,41 @@ Two defects found by looking rather than by testing:
 - PyYAML folded long PromQL expressions into escaped quoted scalars, which made
   the generated manifest unreadable in review. They are emitted as `|` blocks
   now. Round-trip to the same expression is asserted by loading the manifest back.
+
+### Console clarity pass (same day, after testing on the configured cluster)
+
+The first version was correct and hard to read: five onboarding ticks that
+repeated the cards below them, `ERROR RATE / P95` tiles, and a GitHub form whose
+fields assumed you already knew what `workflow_dispatch` was. Reworked in
+`static/index.html` only — still one file, no CDN, no build step:
+
+- **Get set up** replaces the checklist with three numbered steps that carry the
+  state of each (repository, webhook, agent) and jump to the card that does the
+  work. Step 2 changes from "waiting for the first push" to "receiving pushes"
+  when the API returns a commit.
+- **Right now** replaces *Live pulse*: one sentence ("All 20 test requests
+  succeeded"), then requests sent, failures and response time, with the probe and
+  refresh interval in the footer. No percentage jargon; p95 is explained as "95%
+  were faster".
+- **Connect your repository** is step 1 of the flow, full width, with plain
+  labels (`Deploy workflow`, `GitHub token`), an inline **Webhook · step 2** block
+  (URL, copy, four GitHub instructions, signature state) and credentials under
+  **Connection details** — the token still never comes back to the page.
+- **Install the monitoring agent** is step 3: alert names as chips, the
+  `kubectl apply` command, and the manifest behind a preview.
+- Operator material (wiring, setup check, policy, `policies.yaml`) sits below an
+  **Operator details** label, so the developer surface is the page's first
+  screen.
+
+Observed after the change:
+
+| Check | Result |
+|---|---|
+| `pytest services` / `ruff check .` | 203 passed / clean |
+| in-cluster (`:8081`, orders-api-orders) | new image rolled out; **Get set up** shows 1/2/3 with `not connected`, **Right now** one line + 20 requests, 0 failures, 28 ms; zero console errors |
+| setup check from the console | **Run setup check** → 7 checks, `ok: true`, "ALL WIRED" chip |
+| no-probe project (temporary fixture, deleted) | **Right now** says "No probe yet — there is nothing to measure." with an **Add a probe** button; step 3 says "6 alerts in one file" |
+| narrow viewports | 880 px: steps stack, tiles 2-up; 430 px: single column, no overflow |
 
 ## Remaining work
 

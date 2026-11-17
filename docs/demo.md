@@ -151,9 +151,9 @@ helm upgrade --install orders-api deploy/charts/payments-api -n orders \
 ```
 
 `orders-api-orders` appears in the console's project picker with no probe. Point
-its probe at the endpoint that actually fails (`Edit probe / policies`, or
-`PATCH /projects/orders-api-orders`), press **Check wiring**, and the report goes
-from red to "all wired". Then break *that* project with the S5 overlay and fire an
+its probe at the endpoint that actually fails (`Probe & policies`, or
+`PATCH /projects/orders-api-orders`), press **Run setup check**, and the report
+goes from red to "all wired". Then break *that* project with the S5 overlay and fire an
 alert for `service=orders-api, namespace=orders`: it investigates, reproduces and
 verifies against its own ledger and its own namespace allowlist, while the demo
 project's incident list stays empty.
@@ -180,14 +180,17 @@ incident is called resolved. Roughly 30 s from alert to gate.
 ## 9. Developer onboarding (2 min)
 
 The part a developer does without an operator. Open the project page
-(`#/projects/payments-api-demo`) and scroll past the pulse:
+(`#/projects/payments-api-demo`). The **Get set up** strip at the top lists the
+three steps and jumps to each card; **Right now** below it is the live reading.
 
-1. **GitHub card.** Paste a repository (a clone URL works), branch `main`,
-   workflow `deploy.yml`, a token with `repo` + `workflow`, and a webhook secret.
-   Press **Connect repository**. The card flips to a summary: the normalised
-   `owner/name`, the webhook URL to paste into GitHub → Settings → Webhooks
-   (content type `application/json`, event `push`), and whether the signature is
-   verified. The token is never shown again.
+1. **Connect your repository.** Paste a repository (a clone URL works), branch
+   `main`, workflow `deploy.yml`, a token with `repo` + `workflow`, and a webhook
+   secret. Press **Connect repository**. The card flips to a summary: the
+   normalised `owner/name`, what happens on each push, and — under
+   **Webhook · step 2** — the URL to paste into GitHub → Settings → Webhooks
+   (content type `application/json`, event `push`), with the signature state.
+   The token is never shown again; **Connection details** holds it and the
+   clear/refresh actions.
 2. **Send a push.** With a real token and workflow this starts the deploy; with
    a fake one the card's **Test connection** and the push's `errors` both say
    `401`, and the commit is still recorded — a deploy that did not start is
@@ -203,16 +206,17 @@ The part a developer does without an operator. Open the project page
      -H 'x-github-event: push' -H "x-hub-signature-256: $SIG" -d "$BODY"
    ```
 
-   The commit appears under **Recent pushes** within 15 s, and the checklist's
-   "Push received" ticks.
-3. **Agent card.** It is generated from this project: six alerts labelled
-   `service=payments-api`, and the same `POST /charge` probe the pulse uses. Press
-   **Copy** (or **Download**) and `kubectl apply -f` it into the workload's
-   cluster — the manifest's header carries the Alertmanager route it expects.
+   The commit appears under **Recent pushes** within 15 s, and step 2 of the
+   strip changes from "waiting for the first push" to "receiving pushes".
+3. **Install the monitoring agent.** It is generated from this project: six
+   alerts labelled `service=payments-api`, and the same `POST /charge` probe the
+   pulse uses. The card lists the alert names, shows the
+   `kubectl apply -f …` command, and downloads the file whose header carries the
+   Alertmanager route it expects.
 
-The **Live pulse** card at the top is the measurement stages 2, 6 and 8 replay:
-error rate, p95 and status counts, refreshed every 5 s while the page is open and
-stopped when you leave it.
+The **Right now** card is the measurement stages 2, 6 and 8 replay: one sentence
+("All 20 test requests succeeded"), requests sent, failures and response time,
+refreshed every 5 s while the page is open and stopped when you leave it.
 
 ## Reset between runs
 
