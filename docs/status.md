@@ -511,6 +511,9 @@ Observed on a low-cost EC2 host (not EKS), 2026-11-17:
 | Cost note | one t3.large is far cheaper than an EKS control plane; EKS/ECR IAM calls remain denied for this AWS identity |
 | demo app | public repo `its-sujeet/changemedic-demo-app` (FastAPI + Helm + deploy workflow + harness). Built on the instance, deployed as `checkout-api` in `demo`, onboarded as `checkout-api-demo` with probe and GitHub connection |
 | real-world harness | healthy probe 200×20 → inject `failRate=1` → probe 500×20 → unique Alertmanager fingerprint → new incident `inc-20261117-163033-b4e3`, `code_regression` from live traffic, 8 stages, sealed capsule; report and archive URLs printed by `scripts/e2e.sh` |
+| real GitHub push | ChangeMedic exposed on EC2 NodePort `30080` (`externalUrl=http://13.204.70.175:30080`), webhook installed in the demo repo with secret `s3cret`; push `78fafff` delivered `OK`, commit recorded with linked revision 4, `workflow_dispatch` started deploy workflow → success → deploy reported to the ledger |
+| revert / rollback | approved remediation ran `helm rollback checkout-api -> revision 3`; stage 8 first failed because the chart's generated Service name did not match the project's `service` field. Added `fullnameOverride=checkout-api` to the demo chart, restored health; live pulse then read 20 requests / 0 errors, and a fresh alert created a new incident |
+| control-plane metrics | `GET /metrics/` on the public endpoint showed `cm_http_requests_total`, `cm_incidents_total{project="checkout-api-demo",severity="critical",source="alertmanager"}`, `cm_deployments_total`, `cm_pulse_probes_total`, `cm_webhooks_total`, stage histograms and `process_resident_memory_bytes` |
 
 ## Remaining work
 
