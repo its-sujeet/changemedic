@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from prometheus_client import make_asgi_app
 
-from . import telemetry
+from . import monitor, telemetry
 from .config import get_settings
 from .db import SessionLocal, init_db
 from .projects import ensure_default_project
@@ -44,7 +45,12 @@ async def lifespan(app: FastAPI):
         )
     finally:
         db.close()
+    watcher = asyncio.create_task(monitor.monitor_loop()) if settings.monitor_enabled else None
     yield
+    if watcher is not None:
+        watcher.cancel()
+        with suppress(asyncio.CancelledError):
+            await watcher
     log.info("shutdown")
 
 
@@ -98,6 +104,8 @@ def create_app() -> FastAPI:
             "mode": settings.mode,
             "auth_enabled": settings.auth_enabled,
             "grafana_url": settings.grafana_url,
+            "monitor_enabled": settings.monitor_enabled,
+            "monitor_interval_seconds": settings.monitor_interval_seconds,
             "docs": "/docs",
             "endpoints": [
                 "/healthz",

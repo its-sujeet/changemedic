@@ -73,6 +73,15 @@ policies:
       action: rollback_release
       autonomy: approve
 
+# Built-in real-time watcher: probes every project and opens incidents on
+# sustained errors, so a developer does not need to install Prometheus first.
+monitor:
+  enabled: true
+  intervalSeconds: 15
+  errorRate: 0.2
+  minRequests: 10
+  dedupeMinutes: 15
+
 # Production: enable auth and point existingSecret at a Secret holding
 # admin-password and token-encryption-key. Without a secret the local fallback
 # key is written to the data directory and the bootstrap password is logged.

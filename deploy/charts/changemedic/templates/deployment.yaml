@@ -71,6 +71,16 @@ spec:
               value: {{ .Values.externalUrl | quote }}
             - name: CM_GRAFANA_URL
               value: {{ .Values.grafana.url | quote }}
+            - name: CM_MONITOR_ENABLED
+              value: {{ .Values.monitor.enabled | quote }}
+            - name: CM_MONITOR_INTERVAL_SECONDS
+              value: {{ .Values.monitor.intervalSeconds | quote }}
+            - name: CM_MONITOR_ERROR_RATE
+              value: {{ .Values.monitor.errorRate | quote }}
+            - name: CM_MONITOR_MIN_REQUESTS
+              value: {{ .Values.monitor.minRequests | quote }}
+            - name: CM_MONITOR_DEDUPE_MINUTES
+              value: {{ .Values.monitor.dedupeMinutes | quote }}
             {{- if .Values.auth.enabled }}
             - name: CM_AUTH_ENABLED
               value: "true"

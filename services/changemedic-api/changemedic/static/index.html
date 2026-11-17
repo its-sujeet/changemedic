@@ -689,6 +689,7 @@
   </div>
   <span class="chip live" id="health-chip"><span class="dot" id="health-dot"></span><span id="health">connecting</span></span>
   <span class="chip mode" id="mode-chip" hidden></span>
+  <span class="chip ok" id="monitor-chip" hidden title="Built-in watcher: probes every project and opens incidents automatically"></span>
   <button class="chip project" id="project-chip" type="button" hidden title="Open the project page"></button>
   <span class="spacer"></span>
   <div class="topbar-links">
@@ -894,6 +895,8 @@ const state = {
   pulseTimer: null,
   pulseTicks: 0,
   auth: { authenticated: false, auth_enabled: false, user: null, csrf: null },
+  apiInfo: null,          // GET /api: mode, monitor interval, grafana URL
+  healthStarted: false,
   commits: [],            // GET /projects/<slug>/commits for the history view
   commitsFor: null,
   commitsQuery: "",
@@ -2545,6 +2548,14 @@ function paintPulseInto(box, project) {
     [probe, "re-measured every 5 s", data.at ? "checked " + ago(data.at) : ""]
       .filter(Boolean)
       .join(" · ")));
+  if (state.apiInfo && state.apiInfo.monitor_enabled) {
+    box.append(el(
+      "div",
+      "pulse-note",
+      "Auto-monitor checks this project every " + state.apiInfo.monitor_interval_seconds +
+        " s and opens an incident by itself when errors stay high — no monitoring tool to set up."
+    ));
+  }
 
   if (r.first_error_body) {
     box.append(el("div", "pulse-note gh-bad", "First error response: " + trunc(r.first_error_body, 240)));
@@ -3698,6 +3709,11 @@ async function submitAuth(form, path) {
     $("#login-screen").hidden = true;
     form.reset();
     toast("signed in as " + (me.user ? me.user.email : "local"), "ok");
+    if (!state.healthStarted) {
+      state.healthStarted = true;
+      health();
+      setInterval(health, 15000);
+    }
     load();
   } catch (err) {
     toast(err.message, "bad");
@@ -3725,6 +3741,7 @@ async function boot() {
     return;
   }
   $("#login-screen").hidden = true;
+  state.healthStarted = true;
   health();
   setInterval(health, 15000);
   if (initialRoute && initialRoute.commits && initialRoute.project) showCommits(initialRoute.project);
@@ -3734,11 +3751,17 @@ async function boot() {
 async function health() {
   try {
     const info = await api("/api");
+    state.apiInfo = info;
     $("#health").textContent = info.service + " " + info.version;
     $("#health-chip").classList.remove("stale");
     $("#health-dot").classList.add("pulse");
     $("#mode-chip").hidden = false;
     $("#mode-chip").textContent = "mode " + info.mode;
+    const watcher = $("#monitor-chip");
+    watcher.hidden = !info.monitor_enabled;
+    if (info.monitor_enabled) {
+      watcher.textContent = "auto-monitor · every " + info.monitor_interval_seconds + "s";
+    }
     const grafana = $("#grafana-link");
     if (info.grafana_url) {
       grafana.hidden = false;

@@ -41,6 +41,11 @@ PULSES = Counter(
     "Live pulse measurements, by result",
     ["project", "result"],
 )
+MONITOR_CHECKS = Counter(
+    "cm_monitor_checks_total",
+    "Built-in background probe checks",
+    ["project", "result"],
+)
 DEPLOYMENTS = Counter(
     "cm_deployments_total",
     "Deployments reported to the ledger",

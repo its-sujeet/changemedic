@@ -42,6 +42,15 @@ class Settings(BaseSettings):
     prometheus_url: str = "http://prometheus-operated.monitoring.svc:9090"
     external_url: str = "http://localhost:8080"
 
+    # Built-in active monitoring: probe every enabled project on a timer and
+    # open an incident automatically when the failure rate stays high. The
+    # developer does not need to install Prometheus or configure an alert rule.
+    monitor_enabled: bool = True
+    monitor_interval_seconds: int = 15
+    monitor_error_rate: float = 0.2
+    monitor_min_requests: int = 10
+    monitor_dedupe_minutes: int = 15
+
     # GitHub: the API base is overridable so tests (and GitHub Enterprise) never
     # reach the public service. `github_secret` is the default HMAC secret for a
     # repo connection that does not carry its own.

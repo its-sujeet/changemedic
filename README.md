@@ -185,6 +185,17 @@ jumps to the card that does the work, so "why is this not monitored yet" has one
 answer on one screen. Operator material (wiring, setup check, policy,
 `policies.yaml`) sits below it, under an **Operator details** label.
 
+### Built-in real-time monitoring
+
+No monitoring tool is required. ChangeMedic probes **every enabled project**
+every 15 s with its configured probe and opens a deduplicated incident by itself
+when at least 20% of requests fail (minimum 10 requests). The console shows an
+**auto-monitor · every 15s** chip and explains it under **Right now**. The
+Prometheus/Grafana layer remains optional for teams that already have it.
+
+Tune it in the chart: `monitor.enabled`, `monitor.intervalSeconds`,
+`monitor.errorRate`, `monitor.minRequests`, `monitor.dedupeMinutes`.
+
 ### Access control and production mode
 
 By default an install is trusted and single-user (`CM_AUTH_ENABLED=false`). For a

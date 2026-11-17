@@ -515,6 +515,8 @@ Observed on a low-cost EC2 host (not EKS), 2026-11-17:
 | revert / rollback | approved remediation ran `helm rollback checkout-api -> revision 3`; stage 8 first failed because the chart's generated Service name did not match the project's `service` field. Added `fullnameOverride=checkout-api` to the demo chart, restored health; live pulse then read 20 requests / 0 errors, and a fresh alert created a new incident |
 | control-plane metrics | `GET /metrics/` on the public endpoint showed `cm_http_requests_total`, `cm_incidents_total{project="checkout-api-demo",severity="critical",source="alertmanager"}`, `cm_deployments_total`, `cm_pulse_probes_total`, `cm_webhooks_total`, stage histograms and `process_resident_memory_bytes` |
 | UI clarity pass | commit history now uses the same tag/detail card shape as Deployments (`latest` / `push`, release and incident badges); an unclassified incident says "cause not proven yet" with the next action, and deployment images render as short `name:tag` instead of full digests. Rebuilt/rolled out on EC2 and verified by browser screenshots |
+| built-in real-time monitor | `monitor.py` probes every enabled project every 15 s, opens a deduplicated `monitor`-sourced incident at ≥20% errors over ≥10 requests and investigates it automatically. Chart values `monitor.*`; console chip **auto-monitor · every 15s**; banner under Right now. Fixed a UI bug where signing in through the form never started the health/monitor chip refresh |
+| auto-monitor proof on EC2 | set `failRate=1`, sent **no** alert; 15 s later incident `inc-20261117-200313-9089` appeared with `trigger_source=monitor`, `code_regression`, sealed capsule and 8 stages. Restored `failRate=0`; pulse back to 20 requests / 0 errors |
 
 ## Remaining work
 

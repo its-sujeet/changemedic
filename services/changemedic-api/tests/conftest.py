@@ -14,6 +14,8 @@ os.environ["CM_MODE"] = "assist"
 # The existing suite exercises the API as a trusted client. Auth behaviour is
 # covered in test_auth.py, which enables it explicitly.
 os.environ["CM_AUTH_ENABLED"] = "false"
+# The built-in timer must not create real incidents during the test suite.
+os.environ["CM_MONITOR_ENABLED"] = "false"
 
 
 @pytest.fixture(autouse=True)
