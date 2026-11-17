@@ -1,12 +1,17 @@
 {{- if .Values.rbac.create }}
-# Read/inspect the watched workload, and patch it during a remediation.
+# Read/inspect every watched workload, and patch it during a remediation.
+# One Role + RoleBinding per namespace: a project may live in any namespace the
+# guardrails allow, and a namespace-scoped Role bound only to watched.namespace
+# would give a second project 403s on its first collection.
+{{- range $ns := include "changemedic.operatorNamespaces" . | splitList "," }}
+---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: {{ include "changemedic.fullname" . }}-operator
-  namespace: {{ include "changemedic.watchedNamespace" . }}
+  name: {{ include "changemedic.fullname" $ }}-operator
+  namespace: {{ $ns }}
   labels:
-    {{- include "changemedic.labels" . | nindent 4 }}
+    {{- include "changemedic.labels" $ | nindent 4 }}
 rules:
   - apiGroups: [""]
     resources: ["pods", "pods/log", "events", "services", "configmaps", "secrets", "endpoints"]
@@ -24,18 +29,19 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: {{ include "changemedic.fullname" . }}-operator
-  namespace: {{ include "changemedic.watchedNamespace" . }}
+  name: {{ include "changemedic.fullname" $ }}-operator
+  namespace: {{ $ns }}
   labels:
-    {{- include "changemedic.labels" . | nindent 4 }}
+    {{- include "changemedic.labels" $ | nindent 4 }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
-  name: {{ include "changemedic.fullname" . }}-operator
+  name: {{ include "changemedic.fullname" $ }}-operator
 subjects:
   - kind: ServiceAccount
-    name: {{ include "changemedic.serviceAccountName" . }}
-    namespace: {{ .Release.Namespace }}
+    name: {{ include "changemedic.serviceAccountName" $ }}
+    namespace: {{ $.Release.Namespace }}
+{{- end }}
 ---
 # Repro namespaces are created at runtime, so a namespace-scoped Role cannot be
 # pre-bound. This ClusterRole is limited to the resources the runner needs and

@@ -67,10 +67,6 @@ spec:
               value: {{ .Values.prometheus.url | quote }}
             - name: CM_METRICS_SOURCE
               value: {{ .Values.metrics.source | quote }}
-            - name: CM_METRICS_PROBE_REQUESTS
-              value: {{ .Values.metrics.probeRequests | quote }}
-            - name: CM_METRICS_PROBE_AMOUNT
-              value: {{ .Values.metrics.probeAmount | quote }}
             - name: CM_EXTERNAL_URL
               value: {{ .Values.externalUrl | quote }}
             - name: CM_DATA_DIR

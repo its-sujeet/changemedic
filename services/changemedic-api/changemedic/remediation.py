@@ -222,22 +222,34 @@ def _memory_within(value: str, ceiling: str) -> bool:
 # -- live executor ------------------------------------------------------------
 
 
-def _clients():
-    from kubernetes import client, config
+def _clients(kubeconfig: str = ""):
+    from kubernetes import client
 
-    try:
-        config.load_incluster_config()
-    except Exception:  # noqa: BLE001 - not in a pod, fall back to a kubeconfig
-        config.load_kube_config()
-    return client.CoreV1Api(), client.AppsV1Api()
+    from .kube import api_client
+
+    api = api_client(kubeconfig)
+    return client.CoreV1Api(api), client.AppsV1Api(api)
 
 
 class KubeExecutor:
     """Applies remediation plans to the live cluster."""
 
-    def __init__(self, *, settings: Settings | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        settings: Settings | None = None,
+        kubeconfig: str = "",
+        probe: Any | None = None,
+    ) -> None:
         self.settings = settings or get_settings()
+        self.kubeconfig = kubeconfig
+        self.probe = probe
         self._prefer_helm = shutil.which("helm") is not None
+
+    @property
+    def _helm(self) -> list[str]:
+        """The helm command, pinned to the project's cluster when it has one."""
+        return ["helm"] + (["--kubeconfig", self.kubeconfig] if self.kubeconfig else [])
 
     # -- apply ------------------------------------------------------------
 
@@ -262,10 +274,10 @@ class KubeExecutor:
             )
 
     def _helm_release_exists(self, plan: RemediationPlan) -> bool:
-        if shutil.which("kubectl") is None:
+        if shutil.which("helm") is None:
             return False
         result = subprocess.run(
-            ["helm", "-n", plan.namespace, "status", plan.release, "-o", "json"],
+            [*self._helm, "-n", plan.namespace, "status", plan.release, "-o", "json"],
             capture_output=True,
             text=True,
             check=False,
@@ -277,7 +289,7 @@ class KubeExecutor:
         if revision is None:
             return self._apply_manifest(plan)
         result = subprocess.run(
-            ["helm", "-n", plan.namespace, "rollback", plan.release, str(revision), "--wait"],
+            [*self._helm, "-n", plan.namespace, "rollback", plan.release, str(revision), "--wait"],
             capture_output=True,
             text=True,
             check=False,
@@ -300,7 +312,7 @@ class KubeExecutor:
 
     def _apply_manifest(self, plan: RemediationPlan) -> ActionResult:
 
-        core, _apps = _clients()
+        core, _apps = _clients(self.kubeconfig)
         docs = _rewrite_namespace_docs(plan.manifest, plan.namespace)
         applied = _apply_documents(core, docs, plan.namespace)
         return ActionResult(
@@ -313,7 +325,7 @@ class KubeExecutor:
 
     def _patch_resources(self, plan: RemediationPlan) -> ActionResult:
 
-        _core, apps = _clients()
+        _core, apps = _clients(self.kubeconfig)
         deployment = apps.read_namespaced_deployment(plan.service, plan.namespace)
         containers = deployment.spec.template.spec.containers
         if not containers:
@@ -353,7 +365,7 @@ class KubeExecutor:
     ) -> VerificationResult:
         from .collectors.k8s import deployment_state, event_digest, pod_inventory, summarise
 
-        core, apps = _clients()
+        core, apps = _clients(self.kubeconfig)
         deadline = time.time() + timeout
         summary: dict[str, Any] = {}
         deployment: list[dict[str, Any]] = []
@@ -374,7 +386,12 @@ class KubeExecutor:
                         # Pod state is not evidence for this class; measure it the
                         # same way the fault was found.
                         measurement = collect(
-                            plan.namespace, plan.service, summary=summary, settings=self.settings
+                            plan.namespace,
+                            plan.service,
+                            summary=summary,
+                            settings=self.settings,
+                            probe=self.probe,
+                            kubeconfig=self.kubeconfig,
                         )
                         ok, detail = traffic_verdict(plan.fault_class, measurement)
                         return VerificationResult(
@@ -456,6 +473,7 @@ def record_action(
     result: ActionResult,
     *,
     failing: Any | None = None,
+    project_id: str = "",
 ) -> None:
     """A remediation is a deployment: the ledger must say so.
 
@@ -478,6 +496,7 @@ def record_action(
             deployed_by=f"changemedic/{result.method}",
             status="deployed",
         ),
+        project_id=project_id,
     )
     if failing is not None:
         failing.status = "failed"

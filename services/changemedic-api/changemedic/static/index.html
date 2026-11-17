@@ -395,6 +395,67 @@
   .skel { border-radius: 7px; background: linear-gradient(90deg, #101a26 25%, #16222f 37%, #101a26 63%); background-size: 400% 100%; animation: shimmer 1.4s ease infinite; }
   @keyframes shimmer { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
 
+  /* ---------- projects ---------- */
+  .project-bar { display: flex; gap: 7px; align-items: stretch; }
+  .project-pick {
+    flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px;
+    background: var(--panel); border: 1px solid var(--line-2); border-radius: 9px; padding: 6px 9px;
+  }
+  .project-pick:focus-within { border-color: var(--accent); }
+  .project-pick .pdot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
+  .project-pick .pdot.off { background: var(--faint); }
+  .project-pick select {
+    flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--fg);
+    font: inherit; font-size: 12.5px; appearance: none; cursor: pointer;
+  }
+  .project-pick select option { background: var(--panel-2); color: var(--fg); }
+  .project-pick .pmeta { color: var(--faint); font-size: 10.5px; font-family: var(--mono); white-space: nowrap; }
+  .project-bar .pbtn { padding: 5px 10px; font-size: 15px; line-height: 1.2; }
+  button.chip { font: inherit; cursor: pointer; }
+  .chip.project { color: var(--accent); border-color: rgba(110, 168, 254, .3); }
+
+  .checks { display: grid; }
+  .check { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; padding: 9px 15px; border-bottom: 1px solid var(--line); align-items: start; }
+  .check:last-child { border-bottom: 0; }
+  .check .mark { font-size: 12px; line-height: 1.5; text-align: center; }
+  .check.ok .mark { color: var(--ok); }
+  .check.bad .mark { color: var(--bad); }
+  .check .cname { font-weight: 550; font-size: 12.5px; }
+  .check .cdetail { color: var(--dim); font-size: 12px; overflow-wrap: anywhere; }
+  .rules { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .rules th, .rules td { text-align: left; padding: 7px 14px; border-bottom: 1px solid var(--line); }
+  .rules th { color: var(--faint); font-weight: 500; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
+  .rules tr:last-child td { border-bottom: 0; }
+  .rules td.f { font-family: var(--mono); font-size: 11.5px; }
+
+  /* ---------- modal ---------- */
+  .modal {
+    position: fixed; inset: 0; z-index: 60; display: grid; justify-items: center;
+    padding: 5vh 16px; background: rgba(4, 7, 11, .74); backdrop-filter: blur(3px); overflow-y: auto;
+  }
+  .modal[hidden] { display: none; }
+  .modal-card {
+    width: min(780px, 100%); height: fit-content; background: var(--panel);
+    border: 1px solid var(--line-2); border-radius: 14px;
+    box-shadow: 0 30px 80px -30px #000; overflow: hidden;
+  }
+  .modal-card .card-head h3 { color: var(--fg); letter-spacing: .04em; }
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
+  .form-grid label, .form-wide { display: grid; gap: 4px; font-size: 11.5px; color: var(--dim); }
+  .form-grid input, .form-grid select, .form-wide textarea {
+    background: #0a1119; border: 1px solid var(--line-2); border-radius: 8px;
+    color: var(--fg); font: inherit; font-size: 12.5px; padding: 7px 9px; outline: 0; width: 100%;
+  }
+  .form-grid input:focus, .form-grid select:focus, .form-wide textarea:focus { border-color: var(--accent); }
+  .form-grid input:disabled { opacity: .55; }
+  .form-wide textarea { font-family: var(--mono); font-size: 11.5px; resize: vertical; }
+  .form-wide { margin-top: 12px; }
+  .modal-foot { display: flex; gap: 14px; align-items: center; justify-content: space-between; margin-top: 16px; }
+  .modal-foot .hint { color: var(--faint); font-size: 11.5px; max-width: 52ch; }
+  @media (max-width: 640px) {
+    .form-grid { grid-template-columns: 1fr; }
+  }
+
   /* toasts */
   #toasts { position: fixed; right: 18px; bottom: 18px; display: grid; gap: 8px; z-index: 50; max-width: 420px; }
   .toast {
@@ -449,6 +510,7 @@
   </div>
   <span class="chip live" id="health-chip"><span class="dot" id="health-dot"></span><span id="health">connecting</span></span>
   <span class="chip mode" id="mode-chip" hidden></span>
+  <button class="chip project" id="project-chip" type="button" hidden title="Open the project page"></button>
   <span class="spacer"></span>
   <div class="topbar-links">
     <span class="chip" id="poll-chip"><span class="dot" id="poll-dot"></span><span id="polled">—</span></span>
@@ -462,6 +524,14 @@
 <div class="shell">
   <aside>
     <div class="sidebar-head">
+      <div class="project-bar">
+        <span class="project-pick">
+          <span class="pdot" id="project-dot"></span>
+          <select id="project-select" aria-label="Project"></select>
+          <span class="pmeta" id="project-meta"></span>
+        </span>
+        <button class="btn btn-ghost pbtn" id="project-add" title="Add a project (a)" aria-label="Add a project">+</button>
+      </div>
       <label class="search">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         <input id="search" type="search" placeholder="Search id, title, class…" autocomplete="off" spellcheck="false" aria-label="Search incidents">
@@ -484,6 +554,38 @@
       </div>
     </div>
   </main>
+</div>
+
+<div class="modal" id="modal" hidden>
+  <form class="modal-card" id="project-form" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="card-head">
+      <h3 id="modal-title">Add a project</h3>
+      <div class="right"><button class="copy" type="button" id="modal-close" aria-label="Close">✕</button></div>
+    </div>
+    <div class="card-body">
+      <div class="form-grid">
+        <label>Name <input name="name" placeholder="Orders API" autocomplete="off"></label>
+        <label>Slug <input name="slug" placeholder="orders-api" autocomplete="off" spellcheck="false"></label>
+        <label>Service (workload name) <input name="service" placeholder="orders-api" required autocomplete="off" spellcheck="false"></label>
+        <label>Namespace <input name="namespace" placeholder="orders" required autocomplete="off" spellcheck="false"></label>
+        <label>Environment <input name="environment" placeholder="production" autocomplete="off"></label>
+        <label>Kubeconfig <input name="kubeconfig" placeholder="blank = in-cluster / default" autocomplete="off" spellcheck="false"></label>
+        <label>Probe method
+          <select name="probe_method" id="probe-method">
+            <option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option><option>HEAD</option>
+          </select>
+        </label>
+        <label>Probe path <input name="probe_path" placeholder="/healthz" autocomplete="off" spellcheck="false"></label>
+      </div>
+      <label class="form-wide">Policies (YAML, optional — blank copies the reference rules, scoped to this namespace)
+        <textarea name="policies" rows="6" spellcheck="false" placeholder="version: 1&#10;guardrails:&#10;  allowed_namespaces: [your-namespace]&#10;policies:&#10;  - match: { fault_class: crash_loop }&#10;    action: rollback_release&#10;    autonomy: approve"></textarea>
+      </label>
+      <div class="modal-foot">
+        <span class="hint">The probe is how traffic is measured. Without one, investigations record the measurement as unavailable instead of guessing at an endpoint.</span>
+        <button class="btn primary" type="submit" id="modal-submit">Create project</button>
+      </div>
+    </div>
+  </form>
 </div>
 
 <div id="toasts" role="status" aria-live="polite"></div>
@@ -556,6 +658,12 @@ const chip = (text, cls) => el("span", "chip" + (cls ? " " + cls : ""), text);
 // ---------------------------------------------------------------------------
 const state = {
   incidents: [],
+  projects: [],
+  project: null,        // selected project slug
+  view: "incidents",    // incidents | project
+  checks: null,         // last /projects/<slug>/check result
+  checking: false,
+  pendingIncident: null,
   selected: null,
   detail: null,
   signature: "",
@@ -589,6 +697,17 @@ async function api(path, options) {
 }
 
 const post = (path) => api(path, { method: "POST" });
+const postJSON = (path, body) => api(path, {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify(body),
+});
+const patchJSON = (path, body) => api(path, {
+  method: "PATCH",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify(body),
+});
+const del = (path) => api(path, { method: "DELETE" });
 
 function toast(message, kind) {
   const box = $("#toasts");
@@ -840,7 +959,7 @@ function renderList() {
   const rows = state.incidents.filter((inc) => filterMatch(inc) && searchMatch(inc));
 
   if (!state.incidents.length) {
-    list.append(el("div", "empty", "No incidents yet"));
+    list.append(el("div", "empty", state.project ? "No incidents for " + state.project + " yet" : "No incidents yet"));
     $("#count").textContent = "0 incidents";
     return;
   }
@@ -1577,6 +1696,422 @@ async function reportView(detail) {
 }
 
 // ---------------------------------------------------------------------------
+// projects
+// ---------------------------------------------------------------------------
+function currentProject() {
+  return state.projects.find((p) => p.id === state.project) || null;
+}
+
+function renderProjectBar() {
+  const select = $("#project-select");
+  clear(select);
+  for (const project of state.projects) {
+    const option = el("option", null, project.name || project.id);
+    option.value = project.id;
+    if (project.id === state.project) option.selected = true;
+    select.append(option);
+  }
+  if (!state.projects.length) {
+    const option = el("option", null, "no projects");
+    option.value = "";
+    select.append(option);
+  }
+
+  const project = currentProject();
+  $("#project-dot").classList.toggle("off", !project || !project.enabled);
+  $("#project-meta").textContent = project
+    ? (project.open_count ? project.open_count + " open" : project.enabled ? "ok" : "off")
+    : "";
+  const chip = $("#project-chip");
+  chip.hidden = !project;
+  if (project) chip.textContent = project.id + " / " + project.namespace;
+  document.title = project ? project.id + " — ChangeMedic" : "ChangeMedic — incident console";
+}
+
+function projectSignature() {
+  const project = currentProject();
+  return JSON.stringify([
+    project && [
+      project.updated_at,
+      project.enabled,
+      project.open_count,
+      project.incident_count,
+      project.last_good_revision,
+      project.probe,
+      project.policies,
+    ],
+    state.checks,
+    state.checking,
+  ]);
+}
+
+function kvRow(list, key, value) {
+  list.append(el("dt", null, key));
+  const dd = el("dd");
+  if (value instanceof Node) dd.append(value);
+  else dd.textContent = String(value);
+  list.append(dd);
+}
+
+function projectPage() {
+  const wrap = clear($("#wrap"));
+  const project = currentProject();
+  if (!project) {
+    const empty = el("div", "empty");
+    empty.append(el("div", "big", "No project selected"));
+    empty.append(el("div", null, "Add a project to start monitoring a service."));
+    wrap.append(empty);
+    return;
+  }
+
+  const head = el("div", "head");
+  const top = el("div", "head-top");
+  const titleBox = el("div");
+  titleBox.append(el("h1", "head-title", project.name || project.id));
+  const sub = el("div", "head-sub");
+  sub.append(mono(project.id));
+  sub.append(el("span", "faint", "·"));
+  sub.append(el("span", "faint", project.service + " / " + project.namespace));
+  sub.append(el("span", "faint", "·"));
+  sub.append(el("span", "faint", project.environment));
+  titleBox.append(sub);
+  top.append(titleBox);
+  head.append(top);
+
+  const chips = el("div", "head-chips");
+  chips.append(badge(project.enabled ? "enabled" : "disabled", project.enabled ? "ok" : "dim"));
+  chips.append(badge(
+    project.incident_count + (project.incident_count === 1 ? " incident" : " incidents"),
+    project.open_count ? "warn" : "dim"
+  ));
+  chips.append(badge(project.probe ? "probe configured" : "no probe", project.probe ? "ok" : "warn"));
+  const allowed = project.allowed_namespaces.includes(project.namespace);
+  chips.append(badge(
+    "namespace " + (allowed ? "allowed" : "not allowed"),
+    allowed ? "ok" : "bad"
+  ));
+  head.append(chips);
+  wrap.append(head);
+
+  const bar = el("div", "toolbar");
+  const checkBtn = el("button", "btn", state.checking ? "Checking…" : "Check wiring");
+  checkBtn.type = "button";
+  checkBtn.disabled = state.checking;
+  checkBtn.title = "Probe, policy allowlist, ledger and cluster access — one read-only pass";
+  checkBtn.addEventListener("click", () => runCheck(project.id));
+  bar.append(checkBtn);
+
+  const investigate = el("button", "btn", "Investigate now");
+  investigate.type = "button";
+  investigate.title = "Collect evidence for this service right now, without waiting for an alert";
+  investigate.addEventListener("click", () => startIncident(project.id));
+  bar.append(investigate);
+
+  const toggle = el("button", "btn", project.enabled ? "Disable" : "Enable");
+  toggle.type = "button";
+  toggle.addEventListener("click", () => setEnabled(project, !project.enabled));
+  bar.append(toggle);
+
+  const edit = el("button", "btn btn-ghost", "Edit probe / policies");
+  edit.type = "button";
+  edit.addEventListener("click", () => openProjectModal(project));
+  bar.append(edit);
+
+  const remove = el("button", "btn btn-ghost", "Delete");
+  remove.type = "button";
+  remove.disabled = project.incident_count > 0;
+  remove.title = project.incident_count
+    ? "Projects with incidents are disabled, not deleted, so the record survives"
+    : "Remove this project";
+  remove.addEventListener("click", () => deleteProject(project));
+  bar.append(remove);
+  wrap.append(bar);
+
+  const grid = el("div", "grid");
+
+  const connection = section("Wiring", chip(project.kubeconfig ? "named kubeconfig" : "in-cluster"));
+  connection.classList.add("half");
+  const connBody = el("div", "card-body");
+  const kv = el("dl", "kv");
+  kvRow(kv, "workload", project.service + " @ " + project.namespace);
+  kvRow(kv, "environment", project.environment);
+  kvRow(kv, "cluster", project.kubeconfig || "in-cluster / default kubeconfig");
+  kvRow(
+    kv,
+    "probe",
+    project.probe
+      ? project.probe.method + " " + project.probe.path + " × " + project.probe.requests +
+        " (error ≥ " + project.probe.expect_status_below + ")"
+      : "none — traffic measurements unavailable"
+  );
+  kvRow(
+    kv,
+    "rollback target",
+    project.last_good_revision != null
+      ? "revision " + project.last_good_revision
+      : "no last-good deployment yet"
+  );
+  connBody.append(kv);
+  connection.append(connBody);
+  grid.append(connection);
+
+  const checkCard = section(
+    "Onboarding check",
+    chip(state.checks ? (state.checks.ok ? "all wired" : "problems") : "not run")
+  );
+  checkCard.classList.add("half");
+  if (state.checks) {
+    const checks = el("div", "checks");
+    for (const check of state.checks.checks) {
+      const row = el("div", "check " + (check.ok ? "ok" : "bad"));
+      row.append(el("div", "mark", check.ok ? "✓" : "✕"));
+      const main = el("div");
+      main.append(el("div", "cname", check.name));
+      main.append(el("div", "cdetail", check.detail || ""));
+      row.append(main);
+      checks.append(row);
+    }
+    checkCard.append(checks);
+  } else {
+    checkCard.append(el(
+      "div",
+      "card-body muted",
+      "Run the check to see whether a probe, a policy allowlist, a last-good revision and cluster access are all in place."
+    ));
+  }
+  grid.append(checkCard);
+
+  const policyCard = section("Policy", chip(project.rules.length + " rule(s)"));
+  if (project.rules.length) {
+    const rules = el("table", "rules");
+    const thead = el("thead");
+    const hr = el("tr");
+    ["fault class", "action", "autonomy"].forEach((h) => hr.append(el("th", null, h)));
+    thead.append(hr);
+    rules.append(thead);
+    const tbody = el("tbody");
+    for (const rule of project.rules) {
+      const tr = el("tr");
+      tr.append(el("td", "f", rule.fault_class));
+      tr.append(el("td", null, rule.action));
+      const autonomy = el("td");
+      autonomy.append(badge(rule.autonomy, rule.autonomy === "auto" ? "ok" : "info"));
+      tr.append(autonomy);
+      tbody.append(tr);
+    }
+    rules.append(tbody);
+    policyCard.append(rules);
+  } else {
+    policyCard.append(el("div", "card-body muted", "No rules: nothing will be remediated for this project."));
+  }
+  const foot = el("div", "card-foot");
+  foot.append(el("span", null, "allowed namespaces: "));
+  foot.append(el("span", "mono", project.allowed_namespaces.join(", ") || "none"));
+  policyCard.append(foot);
+  grid.append(policyCard);
+
+  const doc = section("policies.yaml", chip("what decisions are made from"));
+  const copyBtn = el("button", "btn btn-ghost", "Copy");
+  copyBtn.type = "button";
+  copyBtn.addEventListener("click", () => copy(project.policies, "policies.yaml"));
+  doc.querySelector(".card-head .right").append(copyBtn);
+  const pre = el("pre", "json");
+  pre.textContent = project.policies || "# no policies configured\n";
+  doc.append(pre);
+  grid.append(doc);
+
+  wrap.append(grid);
+}
+
+async function loadProjects() {
+  state.projects = await api("/projects");
+  if (!state.projects.length) {
+    state.project = null;
+  } else if (!state.project || !state.projects.some((p) => p.id === state.project)) {
+    state.project = state.projects[0].id;
+    state.selected = null;
+    state.signature = "";
+  }
+  renderProjectBar();
+}
+
+function switchProject(slug) {
+  if (!slug || slug === state.project) return;
+  state.project = slug;
+  state.view = "incidents";
+  state.selected = null;
+  state.detail = null;
+  state.signature = "";
+  state.checks = null;
+  renderProjectBar();
+  renderList();
+  syncHash();
+  load();
+}
+
+function showProject(slug) {
+  if (slug) state.project = slug;
+  state.view = "project";
+  state.selected = null;
+  state.detail = null;
+  state.signature = "";
+  document.body.classList.add("detail-open");
+  renderProjectBar();
+  renderList();
+  syncHash();
+  load();
+}
+
+async function runCheck(slug) {
+  state.checking = true;
+  projectPage();
+  try {
+    state.checks = await api("/projects/" + encodeURIComponent(slug) + "/check");
+    toast(
+      state.checks.ok ? "wired up: every check passed" : "the check found problems",
+      state.checks.ok ? "ok" : "warn"
+    );
+  } catch (err) {
+    state.checks = null;
+    toast(err.message, "bad");
+  } finally {
+    state.checking = false;
+    state.signature = "";
+    projectPage();
+  }
+}
+
+async function startIncident(slug) {
+  try {
+    const incident = await postJSON("/incidents", { project: slug, title: "Manual investigation" });
+    toast("investigation queued for " + slug, "ok");
+    if (incident.project_id) state.project = incident.project_id;
+    state.view = "incidents";
+    select(incident.id);
+  } catch (err) {
+    toast(err.message, "bad");
+  }
+}
+
+async function setEnabled(project, enabled) {
+  try {
+    await patchJSON("/projects/" + encodeURIComponent(project.id), { enabled });
+    toast("project " + project.id + (enabled ? " enabled" : " disabled"), "ok");
+    state.signature = "";
+    await load();
+  } catch (err) {
+    toast(err.message, "bad");
+  }
+}
+
+async function deleteProject(project) {
+  if (!window.confirm("Delete project " + project.id + "? Ledger rows stay, but nothing is monitored under this id.")) {
+    return;
+  }
+  try {
+    await del("/projects/" + encodeURIComponent(project.id));
+    toast("project " + project.id + " deleted", "ok");
+    state.project = null;
+    state.view = "incidents";
+    state.selected = null;
+    state.detail = null;
+    state.signature = "";
+    await load();
+  } catch (err) {
+    toast(err.message, "bad");
+  }
+}
+
+// -- new / edit project form ---------------------------------------------------
+function openProjectModal(project) {
+  const form = $("#project-form");
+  form.reset();
+  form.dataset.slug = project ? project.id : "";
+  $("#modal-title").textContent = project ? "Edit " + project.id : "Add a project";
+  $("#modal-submit").textContent = project ? "Save changes" : "Create project";
+  const put = (name, value) => {
+    const field = form.elements[name];
+    if (field) field.value = value ?? "";
+  };
+  put("name", project ? project.name : "");
+  put("slug", project ? project.id : "");
+  put("service", project ? project.service : "");
+  put("namespace", project ? project.namespace : "");
+  put("environment", project ? project.environment : "");
+  put("kubeconfig", project ? project.kubeconfig : "");
+  const probe = project ? project.probe : { method: "GET", path: "/healthz" };
+  put("probe_method", probe ? probe.method : "GET");
+  put("probe_path", probe ? probe.path : "");
+  put("policies", project ? project.policies : "");
+  // The identity of a project is what its ledger is keyed on; renaming the
+  // service or namespace would silently point it at a different workload.
+  form.elements.slug.disabled = Boolean(project);
+  form.elements.service.disabled = Boolean(project);
+  form.elements.namespace.disabled = Boolean(project);
+  $("#modal").hidden = false;
+  form.elements.name.focus();
+}
+
+function closeProjectModal() {
+  $("#modal").hidden = true;
+}
+
+async function submitProject(event) {
+  event.preventDefault();
+  const form = $("#project-form");
+  const slug = form.dataset.slug;
+  const values = Object.fromEntries(new FormData(form).entries());
+  const path = String(values.probe_path || "").trim();
+  const body = {
+    name: String(values.name || "").trim(),
+    environment: String(values.environment || "").trim() || "staging",
+    kubeconfig: String(values.kubeconfig || "").trim(),
+    probe: path
+      ? {
+          method: values.probe_method,
+          path,
+          requests: 20,
+          expect_status_below: 400,
+        }
+      : null,
+    probe_json: "",
+  };
+  const policies = String(values.policies || "").trim();
+  if (policies) body.policies = policies;
+
+  const submit = $("#modal-submit");
+  submit.disabled = true;
+  try {
+    let project;
+    if (slug) {
+      project = await patchJSON("/projects/" + encodeURIComponent(slug), body);
+      toast("project " + project.id + " updated", "ok");
+    } else {
+      body.slug = String(values.slug || "").trim();
+      body.service = String(values.service || "").trim();
+      body.namespace = String(values.namespace || "").trim();
+      project = await postJSON("/projects", body);
+      toast("project " + project.id + " created", "ok");
+    }
+    closeProjectModal();
+    state.project = project.id;
+    state.view = "project";
+    state.selected = null;
+    state.detail = null;
+    state.signature = "";
+    state.checks = null;
+    renderProjectBar();
+    renderList();
+    syncHash();
+    await load();
+  } catch (err) {
+    toast(err.message, "bad");
+  } finally {
+    submit.disabled = false;
+  }
+}
+
+// ---------------------------------------------------------------------------
 // render
 // ---------------------------------------------------------------------------
 function renderTabs(detail) {
@@ -1595,6 +2130,10 @@ function renderTabs(detail) {
 }
 
 async function render() {
+  if (state.view === "project") {
+    projectPage();
+    return;
+  }
   const wrap = $("#wrap");
   const detail = state.detail;
   if (!detail) {
@@ -1603,7 +2142,7 @@ async function render() {
     empty.append(el("div", "big", state.incidents.length ? "Select an incident" : "No incidents yet"));
     empty.append(el("div", null, state.incidents.length
       ? "Pick one on the left."
-      : "Fire an alert at POST /webhooks/alertmanager or deploy a change."));
+      : "Fire an alert at POST /webhooks/alertmanager, deploy a change, or use the project page."));
     wrap.append(empty);
     return;
   }
@@ -1645,8 +2184,37 @@ async function load() {
   if (state.polling) return;
   state.polling = true;
   try {
-    const [list] = await Promise.all([api("/incidents?limit=100")]);
+    await loadProjects();
+
+    // A deep link may name an incident without naming its project; the incident
+    // is the authority on which ledger it belongs to.
+    if (state.pendingIncident) {
+      const wanted = state.pendingIncident;
+      state.pendingIncident = null;
+      try {
+        const linked = await api("/incidents/" + encodeURIComponent(wanted));
+        if (linked.project_id && linked.project_id !== state.project) {
+          state.project = linked.project_id;
+          renderProjectBar();
+        }
+      } catch (_) { /* the list below will clear an unknown selection */ }
+    }
+
+    const query = "/incidents?limit=100" + (state.project ? "&project=" + encodeURIComponent(state.project) : "");
+    const list = await api(query);
     state.incidents = list;
+
+    if (state.view === "project") {
+      state.selected = null;
+      state.detail = null;
+      const sig = projectSignature();
+      if (sig !== state.signature) {
+        state.signature = sig;
+        projectPage();
+      }
+      renderList();
+      syncHash();
+    } else {
     if (state.selected && !list.some((i) => i.id === state.selected)) state.selected = null;
     if (!state.selected && list.length) state.selected = list[0].id;
     if (state.selected) syncHash(state.selected);
@@ -1671,6 +2239,7 @@ async function load() {
       } else {
         updateClocks();
       }
+    }
     }
     state.lastPoll = new Date();
     $("#polled").textContent = "polled " + state.lastPoll.toISOString().slice(11, 19) + "Z";
@@ -1709,23 +2278,38 @@ function schedule(ms) {
 function select(id, { push } = { push: true }) {
   if (!id) return;
   state.selected = id;
+  state.view = "incidents";
   state.tab = "overview";
   state.signature = "";
-  if (push !== false) syncHash(id);
+  if (push !== false) syncHash();
   document.body.classList.add("detail-open");
   renderList();
   $("#main").scrollTop = 0;
   load();
 }
 
-function syncHash(id) {
-  const wanted = "#/incidents/" + encodeURIComponent(id);
+function syncHash() {
+  const slug = state.project ? encodeURIComponent(state.project) : "";
+  let wanted = "#/";
+  if (state.view === "project") {
+    wanted = slug ? "#/projects/" + slug : "#/";
+  } else if (state.selected) {
+    wanted = slug
+      ? "#/projects/" + slug + "/incidents/" + encodeURIComponent(state.selected)
+      : "#/incidents/" + encodeURIComponent(state.selected);
+  }
   if (location.hash !== wanted) history.replaceState(null, "", wanted);
 }
 
-function idFromHash() {
-  const m = /^#\/incidents\/([^/?#]+)/.exec(location.hash);
-  return m ? decodeURIComponent(m[1]) : null;
+function route() {
+  const hash = location.hash || "";
+  let m = /^#\/projects\/([^/?#]+)\/incidents\/([^/?#]+)/.exec(hash);
+  if (m) return { project: decodeURIComponent(m[1]), incident: decodeURIComponent(m[2]) };
+  m = /^#\/projects\/([^/?#]+)/.exec(hash);
+  if (m) return { project: decodeURIComponent(m[1]), incident: null };
+  m = /^#\/incidents\/([^/?#]+)/.exec(hash);
+  if (m) return { project: null, incident: decodeURIComponent(m[1]) };
+  return { project: null, incident: null };
 }
 
 async function health() {
@@ -1764,6 +2348,22 @@ $("#search").addEventListener("keydown", (event) => {
   }
 });
 
+$("#project-select").addEventListener("change", (event) => {
+  switchProject(event.target.value);
+});
+
+$("#project-add").addEventListener("click", () => openProjectModal(null));
+
+$("#project-chip").addEventListener("click", () => showProject(state.project));
+
+$("#modal-close").addEventListener("click", () => closeProjectModal());
+
+$("#modal").addEventListener("mousedown", (event) => {
+  if (event.target === $("#modal")) closeProjectModal();
+});
+
+$("#project-form").addEventListener("submit", submitProject);
+
 $("#refresh").addEventListener("click", (event) => {
   event.preventDefault();
   state.signature = "";
@@ -1773,6 +2373,10 @@ $("#refresh").addEventListener("click", (event) => {
 });
 
 document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !$("#modal").hidden) {
+    closeProjectModal();
+    return;
+  }
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
   if (event.key === "/" && !typing) {
     event.preventDefault();
@@ -1780,6 +2384,11 @@ document.addEventListener("keydown", (event) => {
     return;
   }
   if (typing) return;
+  if (event.key === "a") {
+    event.preventDefault();
+    openProjectModal(null);
+    return;
+  }
   if (event.key === "r") {
     state.signature = "";
     load();
@@ -1794,8 +2403,30 @@ document.addEventListener("keydown", (event) => {
 });
 
 window.addEventListener("hashchange", () => {
-  const id = idFromHash();
-  if (id && id !== state.selected) select(id, { push: false });
+  const next = route();
+  if (next.project && next.project !== state.project) {
+    state.project = next.project;
+    state.signature = "";
+    state.checks = null;
+    renderProjectBar();
+  }
+  if (next.incident) {
+    if (next.incident !== state.selected || state.view !== "incidents") {
+      select(next.incident, { push: false });
+    }
+  } else if (next.project && state.view !== "project") {
+    state.view = "project";
+    state.selected = null;
+    state.signature = "";
+    projectPage();
+    renderList();
+  } else if (!next.project && !next.incident) {
+    state.view = "incidents";
+    state.selected = null;
+    state.detail = null;
+    renderList();
+    render();
+  }
 });
 
 window.addEventListener("resize", () => {
@@ -1803,11 +2434,20 @@ window.addEventListener("resize", () => {
 });
 
 // Start
-const initial = idFromHash();
-if (initial || window.innerWidth > 860) document.body.classList.add("detail-open");
+const initialRoute = route();
+if (initialRoute.project) state.project = initialRoute.project;
+if (initialRoute.incident) {
+  state.selected = initialRoute.incident;
+  state.view = "incidents";
+  if (!initialRoute.project) state.pendingIncident = initialRoute.incident;
+} else if (initialRoute.project) {
+  state.view = "project";
+}
+if (initialRoute.project || initialRoute.incident || window.innerWidth > 860) {
+  document.body.classList.add("detail-open");
+}
 health();
 setInterval(health, 15000);
-if (initial) state.selected = initial;
 load();
 </script>
 </body>

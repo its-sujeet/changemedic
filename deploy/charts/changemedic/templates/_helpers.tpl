@@ -42,3 +42,16 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- define "changemedic.watchedNamespace" -}}
 {{- .Values.watched.namespace | default .Release.Namespace }}
 {{- end }}
+
+{{/*
+Namespaces the operator Role is bound in: the watched namespace plus every
+namespace the guardrails allow. A project registered for a namespace outside
+this list can be collected from but never acted on, so binding exactly this set
+keeps RBAC and the policy document describing the same blast radius.
+*/}}
+{{- define "changemedic.operatorNamespaces" -}}
+{{- $watch := include "changemedic.watchedNamespace" . -}}
+{{- $allowed := .Values.guard.allowedNamespaces | default (list) -}}
+{{- $all := prepend $allowed $watch | uniq | sortAlpha -}}
+{{- join "," $all -}}
+{{- end }}

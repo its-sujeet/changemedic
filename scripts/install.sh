@@ -3,6 +3,7 @@
 #
 #   ./scripts/install.sh                                   # local minikube
 #   ./scripts/install.sh --kubeconfig ~/.kube/eks.yaml --storage-class gp2
+#   ./scripts/install.sh --extra-namespace orders          # also operate in "orders"
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -12,15 +13,26 @@ APP_TAG="${CM_APP_TAG:-1.0.0}"
 DEMO_NS="${CM_DEMO_NS:-demo}"
 CM_NS="${CM_NS:-changemedic}"
 STORAGE_CLASS=""
+# Namespaces beyond the demo workload that this install may act in. The guardrail
+# list and the operator Role are rendered from the same set, so a project
+# registered for one of them can be collected from and remediated without a
+# cluster-admin change; anything outside it is refused by policy.
+EXTRA_NS=()
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --kubeconfig)    export KUBECONFIG="$2"; shift 2 ;;
-    --storage-class) STORAGE_CLASS="$2"; shift 2 ;;
-    --registry)      REGISTRY="$2"; shift 2 ;;
+    --kubeconfig)      export KUBECONFIG="$2"; shift 2 ;;
+    --storage-class)   STORAGE_CLASS="$2"; shift 2 ;;
+    --registry)        REGISTRY="$2"; shift 2 ;;
+    --extra-namespace) EXTRA_NS+=("$2"); shift 2 ;;
     -h|--help)       sed -n '2,6p' "$0"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 1 ;;
   esac
+done
+
+NAMESPACES="$DEMO_NS"
+for ns in ${EXTRA_NS[@]+"${EXTRA_NS[@]}"}; do
+  NAMESPACES="$NAMESPACES,$ns"
 done
 
 kubectl create namespace "$DEMO_NS" --dry-run=client -o yaml | kubectl apply -f -
@@ -40,8 +52,8 @@ helm upgrade --install changemedic deploy/charts/changemedic \
   --set image.tag="$API_TAG" \
   --set image.pullPolicy=IfNotPresent \
   --set watched.namespace="$DEMO_NS" \
-  --set 'guard.allowedNamespaces[0]='"$DEMO_NS" \
-  --set 'policies.guardrails.allowed_namespaces[0]='"$DEMO_NS" \
+  --set "guard.allowedNamespaces={$NAMESPACES}" \
+  --set "policies.guardrails.allowed_namespaces={$NAMESPACES}" \
   --set repro.image="$REGISTRY/changemedic-payments-api:$APP_TAG" \
   --set storage.storageClassName="$STORAGE_CLASS" \
   --wait --timeout 3m

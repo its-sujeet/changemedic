@@ -10,6 +10,7 @@ import pytest
 from changemedic.config import Settings
 from changemedic.incidents import create_incident
 from changemedic.pipeline import Snapshot, investigate, reproduce
+from changemedic.projects import DEMO_PROBE, parse_probe
 from changemedic.reproduce import (
     ReproductionBlocked,
     ReproductionResult,
@@ -138,9 +139,29 @@ def test_plan_blocked_outside_allowed_namespaces():
 
 def test_plan_asks_for_replay_only_for_code_regressions():
     plan = plan_reproduction(
-        incident=incident(fault_class="code_regression"), current=ROW, settings=Settings()
+        incident=incident(fault_class="code_regression"),
+        current=ROW,
+        settings=Settings(),
+        probe=parse_probe(DEMO_PROBE),
     )
-    assert plan.replay == {"path": "/charge", "requests": 20, "amount": 5000}
+    assert plan.replay is not None
+    # The replay is the project's probe, not a hard-coded endpoint: stage 2, 6
+    # and 8 must send the same request or "fixed" is not comparable to "broken".
+    assert plan.replay["method"] == "POST"
+    assert plan.replay["path"] == "/charge"
+    assert plan.replay["body"] == {"amount": 5000}
+    assert plan.replay["requests"] == 20
+
+
+def test_a_traffic_fault_is_blocked_without_a_probe():
+    """No probe means no way to see the fault, so reproduction says so."""
+    with pytest.raises(ReproductionBlocked) as exc:
+        plan_reproduction(
+            incident=incident(fault_class="code_regression"),
+            current=ROW,
+            settings=Settings(),
+        )
+    assert "no probe configured" in str(exc.value)
 
 
 # -- manifest rewriting -------------------------------------------------------

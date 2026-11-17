@@ -47,12 +47,13 @@ manual and slow. ChangeMedic automates that path and, critically, produces
 ./scripts/dev.sh                     # port-forward UI/API on :8080
 ```
 
-The console is at `http://localhost:8080/`: incident list, stage timeline,
-ranked hypotheses with their evidence references, the live traffic measurement,
-reproduction and remediation, and the rendered capsule report. Each incident has
-its own URL (`#/incidents/<id>`), the list is searchable and filterable by
-status, and `j`/`k`, `/` and `r` work as navigation, search and refresh.
-`docs/demo.md` is a ten-minute script for showing it.
+The console is at `http://localhost:8080/`: project picker, incident list, stage
+timeline, ranked hypotheses with their evidence references, the live traffic
+measurement, reproduction and remediation, and the rendered capsule report. Each
+project and each incident has its own URL (`#/projects/<slug>`,
+`#/projects/<slug>/incidents/<id>`), the list is searchable and filterable by
+status, and `j`/`k`, `/`, `r` and `a` (add project) work as navigation, search,
+refresh and onboarding. `docs/demo.md` is a ten-minute script for showing it.
 
 Then break it:
 
@@ -68,6 +69,51 @@ python e2e/replay.py --base-url http://localhost:8001 --amount 5000   # same tes
 healthy replica; both it and `heal.sh` report through `report-deploy.sh`, so the
 ledger always knows which revision is running and which failed. `heal.sh
 --revision N` rolls back to a named revision instead of one behind.
+
+## Projects
+
+A **project** is one service in one namespace — the unit an alert belongs to,
+the unit the ledger is scoped to, and the unit policy is written for. One
+ChangeMedic install can watch as many as you register, in the same cluster or
+across clusters (a project may name its own `kubeconfig`).
+
+Add one in the console (`+` next to the project picker, or `a`) or over the API:
+
+```bash
+curl -s -X POST localhost:8080/projects -H 'content-type: application/json' -d '{
+  "name": "Orders API",
+  "service": "orders-api",
+  "namespace": "orders",
+  "environment": "production",
+  "probe": {"method": "GET", "path": "/healthz", "expect_status_below": 400}
+}'
+```
+
+Three things are per project, not per install:
+
+| Per project | Why |
+|---|---|
+| `probe` | How traffic is generated against *this* service. Without one, measurements are recorded as `unavailable` rather than replaying the demo's `POST /charge` and reporting a 100% error rate that belongs to the probe. |
+| `policies` | A copy of `deploy/policies.yaml`, with `guardrails.allowed_namespaces` set to the project's namespace. Copying (not referencing) means adding a project cannot widen another one's guardrails. |
+| `kubeconfig` | Which cluster it lives in. Empty means in-cluster / the default kubeconfig. Clients are built per project, so concurrent investigations never share credentials. |
+
+You do not have to declare projects first: a deploy or an alert for an
+unregistered `(service, namespace)` registers it on the spot, with the reference
+rules scoped to that namespace and no probe. `GET /projects/<slug>/check` is the
+onboarding report — probe, policy allowlist, last-good revision, cluster access,
+namespace, pods and deployment — and the console's project page renders exactly
+that.
+
+In-cluster, the operator `Role` is rendered once per namespace in
+`guard.allowedNamespaces`, so a second project needs the namespace added to that
+list as well as to the registry:
+
+```bash
+./scripts/install.sh --extra-namespace orders
+```
+
+A project outside the list can be registered and collected from, but policy
+refuses to act in it — the allowlist and the Role come from the same set.
 
 ## Any-cluster install
 
@@ -125,10 +171,12 @@ sealed capsule of 18–20 artifacts.
 
 ## Status
 
-P0–P8 are implemented and were verified against a live Minikube cluster; see
+P0–P9 are implemented and were verified against a live Minikube cluster; see
 `docs/evaluation.md` for the five-scenario run (S1–S5: detected class, confidence,
 reproduction, policy, action, verification, gate), `docs/status.md` for what was
-observed, `docs/architecture.md` for the 8-stage pipeline and
+observed (including a second project registered by its first deploy and taken
+from alert to verified fix without touching the first project's ledger),
+`docs/architecture.md` for the project-scoped pipeline and
 `docs/capsule-schema.md` for the capsule contract.
 
 ## License

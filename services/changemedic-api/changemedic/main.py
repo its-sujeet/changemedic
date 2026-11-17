@@ -11,8 +11,9 @@ from fastapi.responses import FileResponse
 from prometheus_client import make_asgi_app
 
 from .config import get_settings
-from .db import init_db
-from .routers import health, incidents, webhooks
+from .db import SessionLocal, init_db
+from .projects import ensure_default_project
+from .routers import health, incidents, projects, webhooks
 
 logging.basicConfig(
     level=logging.INFO,
@@ -25,13 +26,22 @@ log = logging.getLogger("changemedic")
 async def lifespan(app: FastAPI):
     settings = get_settings()
     init_db()
-    log.info(
-        "startup mode=%s watched=%s/%s db=%s",
-        settings.mode,
-        settings.watched_namespace,
-        settings.watched_service,
-        settings.db_url,
-    )
+    # The workload this install was configured for exists as a project before
+    # the first event arrives, so the console opens with something selected and
+    # a single-project install keeps the demo's probe.
+    db = SessionLocal()
+    try:
+        default = ensure_default_project(db)
+        log.info(
+            "startup mode=%s watched=%s/%s project=%s db=%s",
+            settings.mode,
+            default.namespace,
+            default.service,
+            default.id,
+            settings.db_url,
+        )
+    finally:
+        db.close()
     yield
     log.info("shutdown")
 
@@ -46,6 +56,7 @@ def create_app() -> FastAPI:
     )
     app.include_router(health.router)
     app.include_router(webhooks.router)
+    app.include_router(projects.router)
     app.include_router(incidents.router)
     app.mount("/metrics", make_asgi_app())
 
@@ -68,6 +79,7 @@ def create_app() -> FastAPI:
             "docs": "/docs",
             "endpoints": [
                 "/healthz",
+                "/projects",
                 "/incidents",
                 "/incidents/{id}/report",
                 "/incidents/{id}/capsule.tar.gz",

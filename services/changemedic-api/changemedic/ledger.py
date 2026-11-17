@@ -37,18 +37,32 @@ def parse_image(image: str) -> tuple[str, str, str]:
     return image, "latest", ""
 
 
-def latest_deployment(db: Session, service: str, namespace: str) -> Deployment | None:
-    stmt = (
+def _scoped(stmt, project_id: str | None):
+    """Add the project filter, when a project is named.
+
+    ``None`` keeps the old unscoped behaviour the tests and one-project installs
+    use; an id (including ``""`` for "unassigned") scopes to exactly that ledger.
+    """
+    return stmt if project_id is None else stmt.where(Deployment.project_id == project_id)
+
+
+def latest_deployment(
+    db: Session, service: str, namespace: str, project_id: str | None = None
+) -> Deployment | None:
+    stmt = _scoped(
         select(Deployment)
         .where(Deployment.service == service, Deployment.namespace == namespace)
         .order_by(Deployment.deployed_at.desc(), Deployment.id.desc())
-        .limit(1)
+        .limit(1),
+        project_id,
     )
     return db.scalars(stmt).first()
 
 
-def last_good_deployment(db: Session, service: str, namespace: str) -> Deployment | None:
-    stmt = (
+def last_good_deployment(
+    db: Session, service: str, namespace: str, project_id: str | None = None
+) -> Deployment | None:
+    stmt = _scoped(
         select(Deployment)
         .where(
             Deployment.service == service,
@@ -56,16 +70,19 @@ def last_good_deployment(db: Session, service: str, namespace: str) -> Deploymen
             Deployment.is_last_good.is_(True),
         )
         .order_by(Deployment.deployed_at.desc(), Deployment.id.desc())
-        .limit(1)
+        .limit(1),
+        project_id,
     )
     return db.scalars(stmt).first()
 
 
-def record_deployment(db: Session, event: DeployEvent) -> Deployment:
+def record_deployment(
+    db: Session, event: DeployEvent, *, project_id: str = ""
+) -> Deployment:
     repo, tag, digest = parse_image(event.image)
 
     restored = event.status == "restored"
-    previous = latest_deployment(db, event.service, event.namespace)
+    previous = latest_deployment(db, event.service, event.namespace, project_id)
     if previous is not None and previous.status in ("deployed", "candidate"):
         if restored:
             # The release this rollback replaced never worked. Without this the
@@ -79,6 +96,7 @@ def record_deployment(db: Session, event: DeployEvent) -> Deployment:
         db.add(previous)
 
     deployment = Deployment(
+        project_id=project_id,
         service=event.service,
         namespace=event.namespace,
         environment=event.environment,

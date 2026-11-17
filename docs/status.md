@@ -1,20 +1,20 @@
 # Status / resume note
 
-Last updated: 2026-10-31 03:30 IST
+Last updated: 2026-11-16
 
 ## Where the project is
 
 **P0 skeleton**, **P1 ledger + webhooks**, **P2 collectors + capsule** and
 **P3 correlator**, **P4 reproduction**, **P5 remediation + verification**, **P6
-report + promotion gate**, **P7 metrics + console** and **P8 evaluation** are done
-and verified on a live Minikube cluster. Everything below was observed, not
-assumed; `docs/evaluation.md` holds the five-scenario run.
+report + promotion gate**, **P7 metrics + console**, **P8 evaluation** and **P9
+projects** are done and verified on a live Minikube cluster. Everything below was
+observed, not assumed; `docs/evaluation.md` holds the five-scenario run.
 
 ## Verified working
 
 | Check | Result |
 |---|---|
-| `pytest services` | 141 passed |
+| `pytest services` | 172 passed |
 | `ruff check .` | clean |
 | `helm lint` both charts | pass |
 | `helm template` for S1–S5 overlays | pass |
@@ -262,6 +262,52 @@ and the same `Failed` line three times), and a compact `capsule.json#remediation
 summary so the console, the API and a reviewer read the decision and the verdict
 without opening `remediation.json`.
 
+## P9 — projects (done)
+
+A project is one service in one namespace: `projects.py` holds the registry,
+`routers/projects.py` the CRUD and `GET /projects/{id}/check`, and the ledger,
+incidents, collection, reproduction, remediation and policy lookups all take a
+`project_id`. Projects arrive three ways — explicit `POST /projects`, a deploy
+for an unregistered pair, or an alert for one — and `investigate` heals a missing
+registration before stage 2 so no incident ever runs under another project's
+ledger or allowlist.
+
+Two decisions worth recording:
+
+- **No invented probe.** A project registered by an event starts with
+  `probe_json=""`; stage 2 then records traffic as `unavailable`, and stage 6
+  blocks a `code_regression` with "no probe configured … cannot be reproduced
+  without one" instead of replaying an endpoint that is not being served. The
+  demo probe (`POST /charge`) is only used for the project bootstrapped from
+  `CM_WATCHED_SERVICE`/`CM_WATCHED_NAMESPACE`. Either shortcut would turn a 404
+  from our own probe into a confirmed regression.
+- **Policies are copied, not referenced.** A new project gets a copy of
+  `deploy/policies.yaml` with `allowed_namespaces: [<its namespace>]`, so adding
+  a project cannot widen another project's guardrails.
+
+Observed on `minikube -p changemedic` (one install, two workloads, 2026-11-16):
+
+| Check | Result |
+|---|---|
+| `pytest services` | 172 passed (23 in `test_projects.py`, 5 in `test_replay.py`) |
+| default project seeded at startup | `payments-api-demo`, `POST /charge`, `allowed_namespaces: [demo]` |
+| second workload deployed in `orders` | `ci-deploy.sh --release orders-api` → project `orders-api-orders` auto-registered, `probe=null`, `last_good_revision=2` |
+| probe added to the second project | `PATCH /projects/orders-api-orders` → `POST /charge × 20 (error ≥ 400)`; `check` then passes 7/7 in the console ("all wired") |
+| S5 code regression on the second project | alert → `code_regression 0.78` from its **own** probe (20/20 errors, p95 51 ms), 15-artefact capsule, `reproduced in cm-repro-…` |
+| approval + action | `remediate` → `awaiting_approval` (policy `approve`), `apply` → `helm rollback orders-api -> revision 3` |
+| verification | stage 8: "pods Ready and 0% of 20 replayed request(s) fail (probe measurement)", incident `resolved`, `verified=true` |
+| gate | `./scripts/gate.sh /tmp/cmdev3/capsules/inc-…` → 5/5 PASS, `gate: open` |
+| scoping | demo project's incident list stayed empty throughout; `?project=` filter returns only that project's rows; ledger `last_good_revision` differs per project (2 vs 3) |
+| console | project picker, project page (wiring, 7 checks, policy table, `policies.yaml`), project-scoped incident list, `#/projects/<slug>` and `#/projects/<slug>/incidents/<id>` deep links; no console errors |
+| load-bearing API guards | duplicate explicit slug → 409, `probe.path` without `/` → 422, delete with incidents → 409 |
+
+Two fixes came out of building it: the Kubernetes client's credentials are
+process-global, so `changemedic/kube.py` now builds a private `ApiClient` per
+project (two projects on two clusters would otherwise race between
+`load_kube_config()` and the first call); and the chart's operator `Role` is now
+rendered once per namespace in `guard.allowedNamespaces`, because a second
+project in another namespace was collecting into a 403.
+
 ## Remaining work
 
 1. ~~Demo script~~ — `docs/demo.md`.
@@ -280,7 +326,16 @@ without opening `remediation.json`.
 
 ## Environment notes
 
-- Cluster: `minikube -p changemedic` (6 GB / 4 CPU), context `changemedic`.
+- Cluster: `minikube -p changemedic` (6 GB / 4 CPU limits), context `changemedic`.
+  The node still reports the host's 16 CPU / 15 GiB capacity: Docker limits are
+  cgroup limits, not visible capacity, so read `--cpus/--memory` from the start
+  command rather than from `kubectl get node`.
+- If `minikube start` fails with `RWLayer … is unexpectedly nil`, the container
+  runtime's layer for the old node is corrupt. `minikube delete -p changemedic`
+  (or `docker rm -f changemedic`) then start again; the images stay in the local
+  daemon, so only the node is rebuilt.
+- `docker build` can fail with `lease … not found` after that kind of restart;
+  `docker builder prune -af` and re-run `scripts/build-images.sh`.
 - Repo venv: `.venv` (Python 3.12 via uv). `/usr/bin/python3` is 3.14 — do not
   use it for pydantic 2.10.
 - Images are built locally, `docker save`d to a tar and imported into the node by

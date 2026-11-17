@@ -58,6 +58,7 @@ def test_probe_reading_measures_the_replay_it_ran():
 
 def test_probe_defaults_match_what_reproduction_replays():
     """Same request count and amount as stage 6/8, or before/after is not a delta."""
+    from changemedic.projects import DEMO_PROBE, parse_probe
     from changemedic.reproduce import ReproductionPlan, plan_reproduction
 
     class Incident:
@@ -70,10 +71,17 @@ def test_probe_defaults_match_what_reproduction_replays():
         namespace = "demo"
         manifest_yaml = "kind: Deployment\nmetadata:\n  name: payments-api\n"
 
-    plan = plan_reproduction(incident=Incident(), current=Current(), settings=Settings())
+    plan = plan_reproduction(
+        incident=Incident(),
+        current=Current(),
+        settings=Settings(),
+        probe=parse_probe(DEMO_PROBE),
+    )
     assert plan.replay is not None
-    assert plan.replay["requests"] == Settings().metrics_probe_requests
-    assert plan.replay["amount"] == Settings().metrics_probe_amount
+    # The count and the body come from the probe, so the console's "× 20" is
+    # what actually runs.
+    assert plan.replay["requests"] == 20
+    assert plan.replay["body"] == {"amount": 5000}
     assert isinstance(plan, ReproductionPlan)
 
 

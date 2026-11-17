@@ -19,10 +19,44 @@ def utcnow() -> datetime:
     return datetime.now(UTC)
 
 
+class Project(Base):
+    """One deployed service in one namespace: the unit everything else hangs off.
+
+    A project owns its ledger, its policy document, its probe definition and
+    (optionally) the kubeconfig of the cluster it lives in, so one ChangeMedic
+    can hold more than one system without them sharing guardrails.
+    """
+
+    __tablename__ = "projects"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    name: Mapped[str] = mapped_column(String(200), default="")
+    environment: Mapped[str] = mapped_column(String(64), default="staging")
+    service: Mapped[str] = mapped_column(String(128), index=True)
+    namespace: Mapped[str] = mapped_column(String(128), index=True)
+    # Path to a kubeconfig; empty means "in-cluster, else $KUBECONFIG".
+    kubeconfig: Mapped[str] = mapped_column(String(1024), default="")
+    # How to generate traffic against this service: method, path, headers, body,
+    # what counts as a failed request, how many. Empty means no traffic
+    # measurement — never the demo's POST /charge, which would report our own 404
+    # as the service failing. Only the bootstrapped demo project seeds a probe.
+    probe_json: Mapped[str] = mapped_column(Text, default="")
+    # Rendered policy document for this project (YAML or JSON). Registration
+    # always writes one (a scoped copy of the reference rules); empty only occurs
+    # for rows written by hand, and then CM_POLICIES_PATH applies.
+    policies_json: Mapped[str] = mapped_column(Text, default="")
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+
+
 class Deployment(Base):
     __tablename__ = "deployments"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[str] = mapped_column(String(64), default="", index=True)
     service: Mapped[str] = mapped_column(String(128), index=True)
     namespace: Mapped[str] = mapped_column(String(128), default="demo")
     environment: Mapped[str] = mapped_column(String(64), default="staging")
@@ -56,6 +90,7 @@ class Incident(Base):
     __tablename__ = "incidents"
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    project_id: Mapped[str] = mapped_column(String(64), default="", index=True)
     service: Mapped[str] = mapped_column(String(128), index=True)
     namespace: Mapped[str] = mapped_column(String(128), default="demo")
     severity: Mapped[str] = mapped_column(String(32), default="warning")

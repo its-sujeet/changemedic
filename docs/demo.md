@@ -136,7 +136,29 @@ tar -xzf <id>.tar.gz -C /tmp && cd /tmp/<id> && sha256sum -c manifest.sha256
 # report.md: OK … verify/metrics.json: OK
 ```
 
-## 7. Optional: the auto path (30 s)
+## 7. Optional: a second project (2 min)
+
+The demo above is one project. To show that the same install handles another
+system, deploy a second workload in another namespace and let its first deploy
+register it:
+
+```bash
+kubectl create namespace orders
+helm upgrade --install orders-api deploy/charts/payments-api -n orders \
+  --set nameOverride=orders-api --wait
+./scripts/ci-deploy.sh --release orders-api --namespace orders \
+  --set nameOverride=orders-api          # twice: the second report makes the first last-good
+```
+
+`orders-api-orders` appears in the console's project picker with no probe. Point
+its probe at the endpoint that actually fails (`Edit probe / policies`, or
+`PATCH /projects/orders-api-orders`), press **Check wiring**, and the report goes
+from red to "all wired". Then break *that* project with the S5 overlay and fire an
+alert for `service=orders-api, namespace=orders`: it investigates, reproduces and
+verifies against its own ledger and its own namespace allowlist, while the demo
+project's incident list stays empty.
+
+## 8. Optional: the auto path (30 s)
 
 S1 shows a policy class that does not wait for a human, because restoring a
 known-good image is reversible:

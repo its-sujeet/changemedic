@@ -20,20 +20,64 @@ Three properties make that defensible:
 | Component | Responsibility | Code |
 |---|---|---|
 | Ingest | Deployment webhook (CI) and Alertmanager webhook | `changemedic/routers/webhooks.py` |
+| Projects | Registry of `(service, namespace)` plus its probe, policy document and kubeconfig; the ledger, incidents and policy decisions are scoped to it | `changemedic/projects.py`, `changemedic/routers/projects.py` |
+| Cluster clients | One `ApiClient` per project, so two concurrent investigations never share credentials | `changemedic/kube.py` |
 | Deployment ledger | "What was the last known-good revision?" | `changemedic/ledger.py` |
 | Correlator | Diffs current vs last-good rendered values, then scores fault classes and emits hypotheses with evidence refs (events are scoped to the pods that still exist) | `changemedic/changeset.py`, `changemedic/correlate/` |
 | Capsule store | Writes `data/capsules/<id>/` + `manifest.sha256` | `changemedic/collectors/capsule.py` |
 | Pipeline | Runs stages 2-5 on incident creation and stage 6 on demand | `changemedic/pipeline.py` |
 | Reproduction | `cm-repro-<id>` namespace: quota, limit range, deny-ingress, TTL, manifest replay | `changemedic/reproduce.py` |
-| Replay | Shared `/charge` load generator used by reproduction and verification | `changemedic/replay.py` |
+| Replay | Request replay defined by the project's probe; the same one used by measurement, reproduction and verification | `changemedic/replay.py` |
 | Remediation | Policy decision → bounded action (helm rollback / manifest apply / resource restore) → ledger row | `changemedic/remediation.py` |
 | Report | Capsule → Markdown (also served at `GET /incidents/{id}/report`) | `changemedic/report.py` |
 | Promotion gate | Integrity + fault class + verified fix; exit 1 when blocked | `changemedic/gate.py`, `scripts/gate.sh` |
-| Metrics | Live traffic measurement: PromQL, or a bounded probe of the same `/charge` replay stages 6 and 8 use | `changemedic/metrics.py` |
-| Console | Incident list, timeline, hypotheses, metrics, report — one static file, no build step | `changemedic/static/index.html` (served at `/`) |
+| Metrics | Live traffic measurement: PromQL, or a bounded replay of the project's probe — the same request stages 6 and 8 run | `changemedic/metrics.py` |
+| Console | Project picker and project page, incident list, timeline, hypotheses, metrics, report — one static file, no build step | `changemedic/static/index.html` (served at `/`) |
 | Alert rules | `PrometheusRule` + Grafana dashboard for the demo workload | `deploy/monitoring/` |
 
-## 3. Pipeline
+## 3. Projects
+
+One install watches many services. The unit is a **project**: one service in one
+namespace. Everything that used to be a process setting is now per project:
+
+| Field | Meaning |
+|---|---|
+| `id` | Slug used in every URL and in the `project` label of an alert |
+| `service`, `namespace` | The pair the collector selects on and the ledger is keyed by |
+| `kubeconfig` | Which cluster it lives in; empty means in-cluster / default kubeconfig |
+| `probe_json` | The request that generates traffic for *this* service. Empty means "no traffic measurement", which the pipeline records as `unavailable` |
+| `policies_json` | Its own policy document. A new project gets a **copy** of `deploy/policies.yaml` with `allowed_namespaces: [<its namespace>]` |
+
+Registration happens three ways, and all of them produce the same row:
+
+1. `POST /projects` — explicit, with an optional probe and policy document.
+2. `POST /webhooks/deploy` — a deploy for an unregistered pair registers it, so
+   pointing CI at ChangeMedic is the whole onboarding.
+3. `POST /webhooks/alertmanager` — same, via the `service`/`namespace` labels, or
+   the `project` label to name a project outright.
+
+`investigate` calls `_project_for()` as well: an incident created before its
+project existed is attached to a freshly registered project on the first stage
+2 run, so there is no code path that executes under another project's ledger or
+allowlist.
+
+Why the copy and not a reference: a shared policy file would let adding one
+project widen another project's guardrails the next time the file changed.
+Copying makes the blast radius of an edit exactly one project.
+
+Why clients are per project: the Kubernetes Python client keeps credentials in
+module-global configuration, and `load_kube_config()` rewrites it for the whole
+process. With two projects on two clusters, two concurrent investigations would
+race between load and call. `changemedic/kube.py` builds a private
+`ApiClient` per project instead and passes it to every typed client.
+
+Scoping is applied at the query, not in the UI: `deployments`, `incidents` and
+the ledger helpers (`latest_deployment`, `last_good_deployment`) all take a
+`project_id`. Rows written before projects existed (`project_id=""`) are adopted
+by `adopt_unassigned()` when the matching project is registered, so an upgrade
+does not make history disappear.
+
+## 4. Pipeline
 
 ```
 trigger ─► collect ─► correlate ─► hypothesize ─► capsule ─► reproduce ─► remediate+verify ─► report
@@ -60,7 +104,7 @@ Every change goes through one endpoint, `POST /webhooks/deploy`, and
 replaced `failed` instead of promoting it, so a hand-rolled rollback cannot
 leave a broken revision as the next rollback target.
 
-## 4. Fault classes and evidence signatures
+## 5. Fault classes and evidence signatures
 
 | Fault class | Primary evidence | Detected by |
 |---|---|---|
@@ -73,7 +117,7 @@ leave a broken revision as the next rollback target.
 `code_regression` is the case that justifies the project: the cluster is
 healthy, so state-based diagnosis finds nothing.
 
-## 5. Isolation model
+## 6. Isolation model
 
 Reproduction runs in a **namespace on the same cluster**, not a second cluster:
 
@@ -87,7 +131,7 @@ This is portable (works on EKS, k3s, Minikube) and needs no cluster-admin beyond
 namespace create/delete. Tradeoff: a node-level fault (disk full, kubelet
 failure) could escape the blast radius. Out of scope; documented.
 
-## 6. Portability contract
+## 7. Portability contract
 
 | Concern | Decision |
 |---|---|
@@ -96,10 +140,11 @@ failure) could escape the blast radius. Out of scope; documented.
 | Storage | `ReadWriteOnce` PVC (`/data`), `CM_STORAGE_CLASS` per cluster; `s3` backend is an adapter stub |
 | Networking | `ClusterIP` only; `kubectl port-forward` for access; no ingress required |
 | Auth | in-cluster ServiceAccount via `docker-entrypoint.sh`-generated kubeconfig |
+| Multi-project | One project per `(service, namespace)`; optional per-project `kubeconfig` for another cluster. `install.sh --extra-namespace NS` renders the operator `Role` and the guardrail allowlist for that namespace |
 | State | SQLite on the PVC; `CM_DATABASE_URL` switches to Postgres |
 | Scaling | 1 replica by design (`Recreate` strategy); the job queue is in-process |
 
-## 7. Security posture (stated, not implied)
+## 8. Security posture (stated, not implied)
 
 - RBAC is namespace-scoped for the watched workload; the repro ClusterRole is
   broad but guarded in code by prefix + label.
@@ -107,7 +152,7 @@ failure) could escape the blast radius. Out of scope; documented.
 - Remediation is restricted to `guard.allowedNamespaces`.
 - `mode=observe` gives a read-only deployment for evaluation runs.
 
-## 8. Roadmap state
+## 9. Roadmap state
 
 | Phase | State |
 |---|---|
@@ -120,3 +165,4 @@ failure) could escape the blast radius. Out of scope; documented.
 | P6 report + CI gate | **done** — `report.py`, `changemedic.gate`, CI `gate` job |
 | P7 metrics + console | **done** — `metrics.py`, `/` console, `deploy/monitoring/` |
 | P8 evaluation | **done** — `scripts/evaluate.py`, `docs/evaluation.md` (S1–S5 on Minikube) |
+| P9 projects | **done** — registry, per-project probe/policy/kubeconfig, ledger scoping, console project page, `GET /projects/{id}/check` |

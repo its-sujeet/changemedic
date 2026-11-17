@@ -35,6 +35,7 @@ def create_incident(
     service: str,
     namespace: str,
     title: str,
+    project_id: str = "",
     severity: str = "warning",
     trigger_source: str = "manual",
     alert_name: str = "",
@@ -42,6 +43,7 @@ def create_incident(
 ) -> Incident:
     incident = Incident(
         id=new_incident_id(),
+        project_id=project_id,
         service=service,
         namespace=namespace,
         title=title,

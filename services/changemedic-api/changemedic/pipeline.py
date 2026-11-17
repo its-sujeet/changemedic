@@ -33,10 +33,12 @@ from .config import get_settings
 from .correlate import Hypothesis, correlate
 from .db import SessionLocal
 from .incidents import set_stage
+from .kube import apps_v1, core_v1
 from .ledger import deployment_values, last_good_deployment, latest_deployment
 from .metrics import collect as collect_metrics
 from .metrics import record_metrics
-from .models import Deployment, Incident
+from .models import Deployment, Incident, Project
+from .projects import ensure_for_event, get_project, policies_for, probe_for
 from .reproduce import (
     KubeRunner,
     ReproductionBlocked,
@@ -63,17 +65,17 @@ class Snapshot:
 Collector = Callable[[str, str, str], Snapshot]
 
 
-def default_collector(namespace: str, service: str, label_selector: str) -> Snapshot:
-    """Collect from a live cluster (in-cluster config, or the local kubeconfig)."""
-    from kubernetes import client, config
-
-    try:
-        config.load_incluster_config()
-    except Exception:  # noqa: BLE001 - not in a pod, fall back to kubeconfig
-        config.load_kube_config()
-
-    core = client.CoreV1Api()
-    apps = client.AppsV1Api()
+def default_collector(
+    namespace: str,
+    service: str,
+    label_selector: str,
+    *,
+    probe: object | None = None,
+    kubeconfig: str = "",
+) -> Snapshot:
+    """Collect from the project's cluster (in-cluster, or a named kubeconfig)."""
+    core = core_v1(kubeconfig)
+    apps = apps_v1(kubeconfig)
 
     pods = core.list_namespaced_pod(namespace, label_selector=label_selector).items
     # Scoped to the pods in this snapshot: the namespace's event history belongs
@@ -101,11 +103,46 @@ def default_collector(namespace: str, service: str, label_selector: str) -> Snap
     # replay can describe the code depends on whether the pods are actually
     # serving. A metrics failure never fails the collection.
     summary = summarise(pod_inventory(pods), event_digest(events))
-    metrics = collect_metrics(namespace, service, summary=summary)
+    metrics = collect_metrics(
+        namespace, service, summary=summary, probe=probe, kubeconfig=kubeconfig
+    )
 
     return Snapshot(
         pods=pods, events=events, deployments=deployments, logs=logs, metrics=metrics
     )
+
+
+def collector_for(project: Project | None) -> Collector:
+    """A collector bound to one project's probe and cluster."""
+    probe = probe_for(project)
+    kubeconfig = project.kubeconfig if project is not None else ""
+
+    def collect(namespace: str, service: str, selector: str) -> Snapshot:
+        return default_collector(
+            namespace, service, selector, probe=probe, kubeconfig=kubeconfig
+        )
+
+    return collect
+
+
+def _project_for(db: Session, incident: Incident) -> Project:
+    """The project an incident belongs to, registering one if it is new.
+
+    Investigate is the one path every incident goes through, so it is the right
+    place to heal a missing registration: a deploy or alert that arrived before
+    the project existed still gets a scoped ledger, a policy document and a
+    namespace allowlist instead of running against another project's rules.
+    """
+    project = get_project(db, incident.project_id) if incident.project_id else None
+    if project is None:
+        project = ensure_for_event(
+            db,
+            service=incident.service,
+            namespace=incident.namespace,
+        )
+        incident.project_id = project.id
+        db.commit()
+    return project
 
 
 def _deployment_view(deployment: Deployment | None) -> dict[str, Any] | None:
@@ -143,7 +180,8 @@ def investigate(
     capsule_root: Path | None = None,
 ) -> Incident:
     """Run stages 2-5 for one incident. Never raises for collection failures."""
-    collect = collector or default_collector
+    project = _project_for(db, incident)
+    collect = collector or collector_for(project)
 
     set_stage(db, incident, 2, "running")
     try:
@@ -170,8 +208,8 @@ def investigate(
         f"{summary['restarts_total']} restart(s)",
     )
 
-    current = latest_deployment(db, incident.service, incident.namespace)
-    last_good = last_good_deployment(db, incident.service, incident.namespace)
+    current = latest_deployment(db, incident.service, incident.namespace, project.id)
+    last_good = last_good_deployment(db, incident.service, incident.namespace, project.id)
     change_set = build_change_set(
         last_good=last_good,
         current=current,
@@ -336,15 +374,26 @@ def reproduce(
 
     try:
         set_stage(db, incident, 6, "running")
-        current = latest_deployment(db, incident.service, incident.namespace)
+        project = _project_for(db, incident)
+        current = latest_deployment(db, incident.service, incident.namespace, project.id)
+        probe = probe_for(project)
+        allowed = list(policies_for(db, project).guardrails.allowed_namespaces)
         try:
-            plan = plan_reproduction(incident=incident, current=current)
+            plan = plan_reproduction(
+                incident=incident,
+                current=current,
+                allowed_namespaces=allowed,
+                probe=probe,
+            )
         except ReproductionBlocked as exc:
             set_stage(db, incident, 6, "skipped", "; ".join(exc.reasons))
             log.info("incident %s not reproducible: %s", incident.id, exc)
             return incident
 
-        result: ReproductionResult = (runner or KubeRunner()).run(plan)
+        result: ReproductionResult = (
+            runner
+            or KubeRunner(settings=get_settings(), kubeconfig=project.kubeconfig)
+        ).run(plan)
         _record(db, incident, result)
         return incident
     finally:
@@ -406,7 +455,6 @@ def remediate(
     from pathlib import Path as _Path
 
     from .collectors.capsule import Capsule
-    from .policies import load_policies
     from .remediation import (
         KubeExecutor,
         RemediationBlocked,
@@ -416,11 +464,12 @@ def remediate(
     )
 
     settings = get_settings()
-    policies = load_policies()
+    project = _project_for(db, incident)
+    policies = policies_for(db, project)
     decision = policies.decide(incident.fault_class, settings.mode, incident.namespace)
     policy = policies.for_fault(incident.fault_class or "")
-    current = latest_deployment(db, incident.service, incident.namespace)
-    last_good = last_good_deployment(db, incident.service, incident.namespace)
+    current = latest_deployment(db, incident.service, incident.namespace, project.id)
+    last_good = last_good_deployment(db, incident.service, incident.namespace, project.id)
 
     try:
         plan = plan_remediation(
@@ -462,9 +511,13 @@ def remediate(
 
     try:
         set_stage(db, incident, 7, "running")
-        runner = executor or KubeExecutor(settings=settings)
+        runner = executor or KubeExecutor(
+            settings=settings,
+            kubeconfig=project.kubeconfig,
+            probe=probe_for(project),
+        )
         action = runner.apply(plan)
-        record_action(db, incident, plan, action, failing=current)
+        record_action(db, incident, plan, action, failing=current, project_id=project.id)
         set_stage(
             db,
             incident,

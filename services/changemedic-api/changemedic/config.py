@@ -40,8 +40,6 @@ class Settings(BaseSettings):
     # Metrics: auto = Prometheus, then a bounded replay; none = record the hole.
     metrics_source: Literal["auto", "prometheus", "probe", "none"] = "auto"
     prometheus_url: str = "http://prometheus-operated.monitoring.svc:9090"
-    metrics_probe_requests: int = 20
-    metrics_probe_amount: float = 5000.0
     external_url: str = "http://localhost:8080"
 
     policies_path: Path = Path("/etc/changemedic/policies.yaml")

@@ -39,7 +39,9 @@ def offline_collector(monkeypatch):
     import changemedic.pipeline as pipeline
 
     monkeypatch.setattr(
-        pipeline, "default_collector", lambda namespace, service, selector: pipeline.Snapshot()
+        pipeline,
+        "default_collector",
+        lambda namespace, service, selector, **_kwargs: pipeline.Snapshot(),
     )
 
 

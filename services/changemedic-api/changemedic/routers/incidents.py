@@ -23,6 +23,7 @@ from ..pipeline import (
     remediate_incident,
     reproduce_incident,
 )
+from ..projects import ProjectError, ensure_for_event, get_project
 from ..report import render_markdown
 from ..reproduce import reproduction_namespace
 from ..schemas import DeploymentOut, IncidentCreate, IncidentDetail, IncidentOut, StageOut
@@ -42,10 +43,13 @@ def list_incidents(
     db: Session = Depends(get_db),
     limit: int = Query(default=50, ge=1, le=500),
     status_filter: str | None = Query(default=None, alias="status"),
+    project: str | None = Query(default=None, description="project slug"),
 ) -> list[Incident]:
     stmt = select(Incident).order_by(Incident.created_at.desc()).limit(limit)
     if status_filter:
         stmt = stmt.where(Incident.status == status_filter)
+    if project:
+        stmt = stmt.where(Incident.project_id == project)
     return list(db.scalars(stmt))
 
 
@@ -56,10 +60,26 @@ def create(
     db: Session = Depends(get_db),
 ) -> Incident:
     settings = get_settings()
+    service = payload.service or settings.watched_service
+    namespace = payload.namespace or settings.watched_namespace
+
+    if payload.project.strip():
+        project = get_project(db, payload.project)
+        if project is None:
+            raise HTTPException(
+                status_code=404, detail=f"project '{payload.project}' is not registered"
+            )
+    else:
+        try:
+            project = ensure_for_event(db, service=service, namespace=namespace)
+        except ProjectError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
     incident = create_incident(
         db,
-        service=payload.service or settings.watched_service,
-        namespace=payload.namespace or settings.watched_namespace,
+        project_id=project.id,
+        service=project.service,
+        namespace=project.namespace,
         title=payload.title or "Manual investigation",
         severity=payload.severity,
         trigger_source=payload.trigger_source,
@@ -78,8 +98,9 @@ def detail(incident_id: str, db: Session = Depends(get_db)) -> IncidentDetail:
             .order_by(StageEvent.stage)
         )
     )
-    last_good = last_good_deployment(db, incident.service, incident.namespace)
-    current = latest_deployment(db, incident.service, incident.namespace)
+    scope = incident.project_id or None
+    last_good = last_good_deployment(db, incident.service, incident.namespace, scope)
+    current = latest_deployment(db, incident.service, incident.namespace, scope)
     capsule = capsule_json(incident)
 
     base = IncidentOut.model_validate(incident)

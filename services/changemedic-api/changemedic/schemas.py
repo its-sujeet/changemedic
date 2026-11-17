@@ -11,6 +11,8 @@ from pydantic import BaseModel, Field
 
 
 class DeployEvent(BaseModel):
+    # Project slug. Empty means "resolve by service+namespace, else register".
+    project: str = ""
     service: str = "payments-api"
     namespace: str = "demo"
     environment: str = "staging"
@@ -30,6 +32,7 @@ class DeployEvent(BaseModel):
 
 class DeploymentOut(BaseModel):
     id: int
+    project_id: str = ""
     service: str
     namespace: str
     environment: str
@@ -76,6 +79,7 @@ class AlertmanagerPayload(BaseModel):
 
 
 class IncidentCreate(BaseModel):
+    project: str = ""
     service: str = "payments-api"
     namespace: str = "demo"
     title: str = ""
@@ -96,6 +100,7 @@ class StageOut(BaseModel):
 
 class IncidentOut(BaseModel):
     id: str
+    project_id: str = ""
     service: str
     namespace: str
     severity: str
@@ -119,3 +124,63 @@ class IncidentDetail(IncidentOut):
     last_good: DeploymentOut | None = None
     current: DeploymentOut | None = None
     capsule: dict[str, Any] | None = None
+
+
+# --- projects -----------------------------------------------------------------
+
+
+class ProjectIn(BaseModel):
+    """A project as a user defines it.
+
+    ``probe`` and ``probe_json`` are the same thing in two shapes: send a mapping
+    from the console, or a JSON string from a script. ``policies`` is a YAML/JSON
+    document; empty means "seed from the reference rules, scoped to this
+    namespace".
+    """
+
+    name: str = ""
+    slug: str = ""
+    service: str
+    namespace: str
+    environment: str = "staging"
+    kubeconfig: str = ""
+    probe: dict[str, Any] | None = None
+    probe_json: str = ""
+    policies: str = ""
+
+
+class ProjectPatch(BaseModel):
+    name: str | None = None
+    environment: str | None = None
+    kubeconfig: str | None = None
+    probe: dict[str, Any] | None = None
+    probe_json: str | None = None
+    policies: str | None = None
+    enabled: bool | None = None
+
+
+class ProjectOut(BaseModel):
+    id: str
+    name: str
+    environment: str
+    service: str
+    namespace: str
+    kubeconfig: str
+    probe: dict[str, Any] | None = None
+    policies: str = ""
+    # Parsed view of ``policies`` so the console does not have to ship a YAML
+    # parser: the rule list and the namespace allowlist are what a reviewer
+    # checks, and they come from the same PolicySet the decision uses.
+    allowed_namespaces: list[str] = Field(default_factory=list)
+    rules: list[dict[str, Any]] = Field(default_factory=list)
+    enabled: bool
+    incident_count: int = 0
+    open_count: int = 0
+    last_good_revision: int | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ProjectCheck(BaseModel):
+    ok: bool
+    checks: list[dict[str, Any]] = Field(default_factory=list)

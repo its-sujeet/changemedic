@@ -45,10 +45,9 @@ LIVE_SOURCES = ("prometheus", "probe")
 
 # The probe is deliberately small. It runs during an investigation, against a
 # service that may be misbehaving, and 20 requests are enough to tell a 25%
-# error rate from a 0% one.
+# error rate from a 0% one. The request itself is not here: it belongs to the
+# project (``projects.ProbeSpec``), because not every service has /charge.
 PROBE_REQUESTS = 20
-PROBE_AMOUNT = 5000.0
-PROBE_PATH = "/charge"
 
 PROM_WINDOW = "5m"
 
@@ -123,14 +122,27 @@ Fetch = Callable[[], dict[str, Any]]
 
 
 def _default_fetch(
-    namespace: str, service: str, *, requests: int, amount: float, port: int
+    namespace: str,
+    service: str,
+    *,
+    probe: Any,
+    port: int,
+    kubeconfig: str = "",
 ) -> Fetch:
-    from .replay import replay_charge
+    from .replay import replay_requests
     from .reproduce import service_url
 
     def fetch() -> dict[str, Any]:
-        with service_url(namespace, service, port) as base_url:
-            return replay_charge(base_url, requests=requests, amount=amount, path=PROBE_PATH)
+        with service_url(namespace, service, port, kubeconfig=kubeconfig) as base_url:
+            return replay_requests(
+                base_url,
+                requests=probe.requests,
+                method=probe.method,
+                path=probe.path,
+                headers=probe.headers,
+                body=probe.body,
+                expect_status_below=probe.expect_status_below,
+            )
 
     return fetch
 
@@ -139,26 +151,36 @@ def probe_reading(
     namespace: str,
     service: str,
     *,
-    requests: int = PROBE_REQUESTS,
-    amount: float = PROBE_AMOUNT,
+    probe: Any | None = None,
     port: int = 80,
+    kubeconfig: str = "",
     restarts: int = 0,
     fetch: Fetch | None = None,
 ) -> dict[str, Any]:
-    """Measure the live service with a bounded replay.
+    """Measure the live service with a bounded replay of the project's probe.
 
     ``fetch`` is injectable so the shape of this reading is tested without a
-    cluster (and without a port-forward).
+    cluster (and without a port-forward). ``probe`` is required unless ``fetch``
+    is given: a service nobody described a request for is not something this
+    module can honestly measure.
     """
+    if fetch is None and probe is None:
+        return unavailable(
+            "no probe configured for this project: traffic measurements are "
+            "unavailable (set a probe in the project, e.g. GET /healthz)",
+            restarts=restarts,
+        )
+
     fetch = fetch or _default_fetch(
-        namespace, service, requests=requests, amount=amount, port=port
+        namespace, service, probe=probe, port=port, kubeconfig=kubeconfig
     )
     summary = fetch()
+    described = probe.describe() if probe is not None else "custom probe"
     return reading(
         source="probe",
         detail=(
             f"replayed {summary.get('total')} request(s) against "
-            f"{service}/{namespace}{PROBE_PATH}"
+            f"{service}/{namespace} ({described})"
         ),
         window_seconds=0,
         error_rate=float(summary.get("error_rate") or 0.0),
@@ -268,11 +290,15 @@ def collect(
     settings: Settings | None = None,
     prom_get: Getter | None = None,
     fetch: Fetch | None = None,
+    probe: Any | None = None,
+    kubeconfig: str = "",
 ) -> dict[str, Any]:
     """Produce the metrics reading for one incident. Never raises.
 
     Called from the collector, so a metrics outage degrades the evidence of one
-    stage; it does not fail an investigation.
+    stage; it does not fail an investigation. ``probe`` is the project's request
+    definition — without one, and without an injected ``fetch``, the probe source
+    reports that it cannot measure rather than replaying someone else's endpoint.
     """
     settings = settings or get_settings()
     source = source or settings.metrics_source
@@ -314,8 +340,8 @@ def collect(
         return probe_reading(
             namespace,
             service,
-            requests=settings.metrics_probe_requests,
-            amount=settings.metrics_probe_amount,
+            probe=probe,
+            kubeconfig=kubeconfig,
             restarts=restarts,
             fetch=fetch,
         )

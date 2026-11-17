@@ -167,13 +167,27 @@ def plan_reproduction(
     incident: Any,
     current: Any | None,
     settings: Settings | None = None,
+    allowed_namespaces: list[str] | None = None,
+    probe: Any | None = None,
 ) -> ReproductionPlan:
     """Decide whether this incident can be reproduced, and how.
 
     Raises ``ReproductionBlocked`` when an honest reproduction is impossible.
     Guessing here would make every later "confirmed" meaningless.
+
+    ``allowed_namespaces`` is the *project's* guardrail (``policies.guardrails``
+    after the project's own document is applied), not the process-wide one: with
+    several projects, the process list is only a default. ``probe`` describes the
+    request a traffic fault needs; without one, a code regression can be
+    reproduced but not measured, so no replay is planned and the stage records a
+    hole instead of inventing an endpoint.
     """
     settings = settings or get_settings()
+    allowed = (
+        list(allowed_namespaces)
+        if allowed_namespaces is not None
+        else list(settings.allowed_namespaces)
+    )
     reasons: list[str] = []
 
     if settings.mode == "observe":
@@ -185,15 +199,23 @@ def plan_reproduction(
     else:
         if not getattr(current, "manifest_yaml", ""):
             reasons.append("no manifest captured for the failing revision")
-        if getattr(current, "namespace", "") not in settings.allowed_namespaces:
+        if getattr(current, "namespace", "") not in allowed:
             reasons.append(
-                f"namespace {current.namespace!r} is outside the allowed set "
-                f"{settings.allowed_namespaces}"
+                f"namespace {current.namespace!r} is outside the allowed set {allowed}"
             )
 
     namespace = reproduction_namespace(incident.id, settings)
     if namespace == getattr(current, "namespace", None):
         reasons.append("reproduction namespace would collide with the live one")
+
+    if incident.fault_class == "code_regression" and probe is None:
+        # A traffic fault is invisible in pod state. Without a probe the replayed
+        # revision would look healthy and stage 6 would report "not reproduced"
+        # for a reason that is about our measurement, not about the code.
+        reasons.append(
+            "no probe configured for this project: a traffic fault cannot be "
+            "reproduced without one (set the probe to the request that fails)"
+        )
 
     if reasons:
         raise ReproductionBlocked(reasons)
@@ -208,12 +230,24 @@ def plan_reproduction(
         manifest=current.manifest_yaml,
         ttl_minutes=settings.repro_ttl_minutes,
         settle_seconds=settings.repro_settle_seconds,
-        replay=(
-            {"path": "/charge", "requests": 20, "amount": 5000}
-            if fault_class == "code_regression"
-            else None
-        ),
+        replay=_replay_plan(fault_class, probe, settings),
     )
+
+
+def _replay_plan(
+    fault_class: str | None, probe: Any | None, settings: Settings
+) -> dict[str, Any] | None:
+    """The replay stage 6 must run to see a traffic fault, or None.
+
+    Only ``code_regression`` needs traffic — every other class is visible in pod
+    state. The request itself comes from the project's probe, so the reproduction
+    and the verification measure the same endpoint the investigation measured.
+    """
+    if fault_class != "code_regression" or probe is None:
+        return None
+    from .projects import replay_for
+
+    return replay_for(probe)
 
 
 def _rewrite_namespace(manifest: str, namespace: str) -> list[dict[str, Any]]:
@@ -279,14 +313,10 @@ def observed_fault_class(summary: dict[str, Any], deployment: Any = None) -> str
 # -- live runner --------------------------------------------------------------
 
 
-def _clients():
-    from kubernetes import client, config
+def _clients(kubeconfig: str = ""):
+    from .kube import core_v1
 
-    try:
-        config.load_incluster_config()
-    except Exception:  # noqa: BLE001 - not in a pod, fall back to a kubeconfig
-        config.load_kube_config()
-    return client.CoreV1Api()
+    return core_v1(kubeconfig)
 
 
 def _apply(core, docs: list[dict[str, Any]], namespace: str) -> list[str]:
@@ -298,7 +328,9 @@ def _apply(core, docs: list[dict[str, Any]], namespace: str) -> list[str]:
     from kubernetes import client
     from kubernetes.client.rest import ApiException
 
-    apps = client.AppsV1Api()
+    # Same cluster as the core client handed in, never the process default.
+    api = getattr(core, "api", None) or getattr(core, "api_client", None)
+    apps = client.AppsV1Api(api)
     applied: list[str] = []
 
     def upsert(read, create, replace, name, kind):
@@ -428,15 +460,18 @@ def _netpol_body(namespace: str):
 
 
 @contextmanager
-def service_url(namespace: str, service: str, port: int = 80) -> Iterator[str]:
-    """Reach the reproduction service from wherever this process runs.
+def service_url(
+    namespace: str, service: str, port: int = 80, *, kubeconfig: str = ""
+) -> Iterator[str]:
+    """Reach the project's service from wherever this process runs.
 
     In-cluster: plain service DNS. On a workstation: `kubectl port-forward`,
-    which we own and must always tear down.
+    which we own and must always tear down. A named kubeconfig pins the tunnel
+    to the project's cluster, so two projects on two clusters do not collide.
     """
     import os
 
-    if os.environ.get("KUBERNETES_SERVICE_HOST"):
+    if os.environ.get("KUBERNETES_SERVICE_HOST") and not kubeconfig:
         yield f"http://{service}.{namespace}.svc.cluster.local:{port}"
         return
 
@@ -447,15 +482,19 @@ def service_url(namespace: str, service: str, port: int = 80) -> Iterator[str]:
         probe.bind(("127.0.0.1", 0))
         local_port = probe.getsockname()[1]
 
+    command = ["kubectl"]
+    if kubeconfig:
+        command += ["--kubeconfig", kubeconfig]
+    command += [
+        "-n",
+        namespace,
+        "port-forward",
+        f"svc/{service}",
+        f"{local_port}:{port}",
+    ]
+
     proc = subprocess.Popen(
-        [
-            "kubectl",
-            "-n",
-            namespace,
-            "port-forward",
-            f"svc/{service}",
-            f"{local_port}:{port}",
-        ],
+        command,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
@@ -483,8 +522,21 @@ def service_url(namespace: str, service: str, port: int = 80) -> Iterator[str]:
 class KubeRunner:
     """Runs a reproduction against the live cluster."""
 
-    def __init__(self, *, settings: Settings | None = None) -> None:
+    def __init__(
+        self, *, settings: Settings | None = None, kubeconfig: str = ""
+    ) -> None:
         self.settings = settings or get_settings()
+        self.kubeconfig = kubeconfig
+        self._api = None
+
+    @property
+    def api(self):
+        """The project's API client, built once per runner."""
+        if self._api is None:
+            from .kube import api_client
+
+            self._api = api_client(self.kubeconfig)
+        return self._api
 
     def run(self, plan: ReproductionPlan) -> ReproductionResult:
         result = ReproductionResult(
@@ -494,7 +546,7 @@ class KubeRunner:
         )
         from kubernetes import client
 
-        core = _clients()
+        core = client.CoreV1Api(self.api)
         try:
             self._prepare(core, plan.namespace, plan.ttl_minutes, plan.documents())
             result.evidence["applied"] = [
@@ -564,7 +616,7 @@ class KubeRunner:
 
         core.create_namespaced_resource_quota(namespace, _quota_body(namespace, ttl_minutes))
         core.create_namespaced_limit_range(namespace, _limit_range_body(namespace))
-        networking = client.NetworkingV1Api()
+        networking = client.NetworkingV1Api(self.api)
         networking.create_namespaced_network_policy(namespace, _netpol_body(namespace))
         _apply(core, docs, namespace)
 
@@ -584,7 +636,7 @@ class KubeRunner:
             summarise,
         )
 
-        apps = client.AppsV1Api()
+        apps = client.AppsV1Api(self.api)
         deadline = time.time() + plan.wait_seconds
         started = time.time()
         summary: dict[str, Any] = {}
@@ -612,14 +664,23 @@ class KubeRunner:
         return summary, deployment
 
     def replay(self, plan: ReproductionPlan) -> dict[str, Any]:
-        from .replay import replay_charge
+        from .replay import replay_requests
 
         assert plan.replay is not None
-        with service_url(plan.namespace, plan.service) as base_url:
-            return replay_charge(
+        spec = plan.replay
+        with service_url(
+            plan.namespace, plan.service, kubeconfig=self.kubeconfig
+        ) as base_url:
+            return replay_requests(
                 base_url,
-                requests=int(plan.replay.get("requests", 20)),
-                amount=float(plan.replay.get("amount", 5000)),
+                requests=int(spec.get("requests") or 20),
+                method=str(spec.get("method") or "POST"),
+                path=str(spec.get("path") or "/charge"),
+                headers=spec.get("headers") or None,
+                body=spec.get("body")
+                if "body" in spec
+                else {"amount": float(spec.get("amount") or 5000), "currency": "USD"},
+                expect_status_below=int(spec.get("expect_status_below") or 300),
             )
 
 

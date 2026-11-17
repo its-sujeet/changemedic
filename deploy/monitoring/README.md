@@ -46,8 +46,9 @@ With kube-prometheus-stack's default pod relabelling the series arrive with
 
 ## What the probe does instead
 
-Without Prometheus, stage 2 sends at most `CM_METRICS_PROBE_REQUESTS` (default
-20) `POST /charge` requests through a port-forward, using the same path and
-amount stage 6 and stage 8 use. That keeps "before" and "after" comparable, and
-it is skipped whenever the pods are not Ready — a replay against a CrashLooping
-pod measures the rollout, not the code.
+Without Prometheus, stage 2 replays the *project's* probe through a
+port-forward — 20 `POST /charge` requests for the demo workload, whatever the
+project describes for anything else (`POST /projects`, `probe`). Stage 6 and
+stage 8 send the same request, so "before" and "after" are comparable. It is
+skipped whenever the pods are not Ready — a replay against a CrashLooping pod
+measures the rollout, not the code.

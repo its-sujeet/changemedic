@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from .config import get_settings
@@ -25,10 +25,33 @@ class Base(DeclarativeBase):
     pass
 
 
+# Columns added after a table already existed. `create_all` creates missing
+# tables but never alters one, so a database written by an older build has to be
+# brought forward explicitly. Additive only: nothing here drops or rewrites.
+_ADDED_COLUMNS: dict[str, dict[str, str]] = {
+    "deployments": {"project_id": "VARCHAR(64) DEFAULT ''"},
+    "incidents": {"project_id": "VARCHAR(64) DEFAULT ''"},
+}
+
+
+def _migrate() -> None:
+    inspector = inspect(engine)
+    tables = set(inspector.get_table_names())
+    with engine.begin() as conn:
+        for table, columns in _ADDED_COLUMNS.items():
+            if table not in tables:
+                continue
+            present = {column["name"] for column in inspector.get_columns(table)}
+            for name, ddl in columns.items():
+                if name not in present:
+                    conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}")
+
+
 def init_db() -> None:
     from . import models  # noqa: F401  (register mappers)
 
     Base.metadata.create_all(engine)
+    _migrate()
 
 
 def get_db() -> Iterator[Session]:

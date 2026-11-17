@@ -37,10 +37,10 @@ prometheus:
 
 # auto = Prometheus, then a bounded replay against the live service; none = the
 # capsule records that no measurement was possible.
+# The probe's request count, path, body and error boundary live in the project
+# (POST /projects), not here: two projects rarely fail the same way.
 metrics:
   source: auto
-  probeRequests: 20
-  probeAmount: 5000
 
 externalUrl: http://localhost:8080
 
