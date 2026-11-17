@@ -231,6 +231,18 @@ def _clients(kubeconfig: str = ""):
     return client.CoreV1Api(api), client.AppsV1Api(api)
 
 
+def _helm_error(stderr: str, limit: int = 400) -> str:
+    """helm's stderr, minus the warnings that would bury the cause.
+
+    helm emits a group/world-readable kubeconfig warning before the real error;
+    at 400 characters those warnings filled the whole stage detail, so an
+    incident page could show a failed rollback without saying why.
+    """
+    lines = [line.strip() for line in (stderr or "").splitlines()]
+    kept = [line for line in lines if line and not line.startswith("WARNING:")]
+    return ("\n".join(kept) or "helm exited non-zero without a message")[:limit]
+
+
 class KubeExecutor:
     """Applies remediation plans to the live cluster."""
 
@@ -263,7 +275,25 @@ class KubeExecutor:
             # last-good resources as a side effect, which is exactly what
             # patch_resources promises.
             if self._prefer_helm and self._helm_release_exists(plan):
-                return self._helm_rollback(plan)
+                result = self._helm_rollback(plan)
+                if result.status == "applied":
+                    return result
+                # helm can fail for reasons that say nothing about the workload:
+                # its release record is a Secret in the namespace, and an
+                # in-cluster ServiceAccount may be allowed to patch the
+                # Deployment but not to update that Secret. The plan already
+                # carries the last-good manifest, so apply it and let
+                # verification judge. helm's error is kept in the detail,
+                # because the release state is still the broken revision.
+                fallback = (
+                    self._patch_resources(plan)
+                    if plan.action == "patch_resources"
+                    else self._apply_manifest(plan)
+                )
+                if fallback.status == "applied":
+                    fallback.detail = f"{result.detail}; {fallback.detail}"
+                    fallback.evidence["helm"] = result.detail
+                return fallback
             if plan.action == "patch_resources":
                 return self._patch_resources(plan)
             return self._apply_manifest(plan)
@@ -299,7 +329,7 @@ class KubeExecutor:
             return ActionResult(
                 "error",
                 plan.action,
-                f"helm rollback failed: {result.stderr.strip()[:400]}",
+                f"helm rollback failed: {_helm_error(result.stderr)}",
                 method="helm",
             )
         return ActionResult(

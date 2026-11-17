@@ -510,3 +510,60 @@ def test_capsule_summarises_the_remediation_without_opening_the_artifact(tmp_pat
     assert summary["artifact"] == "remediation.json"
     ok, problems = capsule.verify()
     assert ok, problems
+
+
+def test_helm_failure_falls_back_to_the_last_good_manifest(monkeypatch):
+    """A ServiceAccount that may patch the Deployment but not helm's release Secret.
+
+    This is what the in-cluster install looked like before the operator Role got
+    `update` on secrets: helm computed the target revision and then died on the
+    release record. The fix must still land, and the recorded detail must name
+    helm's real error instead of its kubeconfig warning.
+    """
+    import subprocess as sp
+
+    from changemedic import remediation as rem
+
+    def fake_run(cmd, **_kwargs):
+        if "status" in cmd:
+            return sp.CompletedProcess(cmd, 0, "{}", "")
+        return sp.CompletedProcess(
+            cmd,
+            1,
+            "",
+            "WARNING: Kubernetes configuration file is group-readable. This is insecure. "
+            "Location: /tmp/kubeconfig\n"
+            "WARNING: Kubernetes configuration file is world-readable. This is insecure.\n"
+            'Error: update: failed to update: secrets "sh.helm.release.v1.payments-api.v9" '
+            'is forbidden: User "system:serviceaccount:changemedic:changemedic" cannot '
+            'update resource "secrets"',
+        )
+
+    monkeypatch.setattr(rem.subprocess, "run", fake_run)
+    monkeypatch.setattr(rem.shutil, "which", lambda _name: "/usr/local/bin/helm")
+    monkeypatch.setattr(rem, "_clients", lambda kubeconfig="": (object(), object()))
+    monkeypatch.setattr(
+        rem, "_apply_documents", lambda core, docs, namespace: ["Deployment/payments-api"]
+    )
+
+    plan = RemediationPlan(
+        incident_id="inc-helm-1",
+        action="rollback_release",
+        namespace="demo",
+        service="payments-api",
+        release="payments-api",
+        target_revision=22,
+        target_image="ghcr.io/acme/payments:1.0.0",
+        manifest=MANIFEST,
+        reason="policy autonomy=approve",
+        fault_class="code_regression",
+    )
+
+    result = rem.KubeExecutor().apply(plan)
+
+    assert result.status == "applied"
+    assert result.method == "api-apply"
+    assert result.detail.startswith("helm rollback failed: Error: update: failed to update")
+    assert "WARNING" not in result.detail
+    assert "last-good manifest" in result.detail
+    assert result.evidence["helm"].startswith("helm rollback failed")

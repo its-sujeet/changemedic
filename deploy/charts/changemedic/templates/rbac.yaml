@@ -13,15 +13,31 @@ metadata:
   labels:
     {{- include "changemedic.labels" $ | nindent 4 }}
 rules:
+  # Everything the collector reads.
   - apiGroups: [""]
     resources: ["pods", "pods/log", "events", "services", "configmaps", "secrets", "endpoints"]
     verbs: ["get", "list", "watch"]
   - apiGroups: ["apps"]
-    resources: ["deployments", "replicasets", "statefulsets"]
+    resources: ["replicasets", "statefulsets"]
     verbs: ["get", "list", "watch"]
+  # Everything remediation writes, and only in the namespaces this install may
+  # act in. Read-only access here is not enough:
+  #
+  #   * `helm rollback` stores the new release in a Secret in the workload's
+  #     namespace and updates it — "failed to update: secrets
+  #     sh.helm.release.v1.<release>.vN is forbidden" arrives *after* the target
+  #     revision has been computed, so the incident fails with nothing applied;
+  #   * when helm cannot be used at all, the last-good manifest is re-applied,
+  #     which is a replace of the Service and the Deployment.
+  #
+  # This is the same blast radius as the Deployment patch itself: a token that
+  # can write a pod template can run anything the namespace's policy allows.
+  - apiGroups: [""]
+    resources: ["services", "configmaps", "secrets"]
+    verbs: ["create", "update", "patch"]
   - apiGroups: ["apps"]
     resources: ["deployments"]
-    verbs: ["patch", "update"]
+    verbs: ["get", "list", "watch", "create", "patch", "update"]
   - apiGroups: [""]
     resources: ["pods"]
     verbs: ["delete"]

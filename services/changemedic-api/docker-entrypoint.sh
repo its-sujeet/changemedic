@@ -2,6 +2,10 @@
 # Build an in-cluster kubeconfig for helm/kubectl from the projected
 # ServiceAccount token. Re-run on container start; rotate by restart.
 set -eu
+# The kubeconfig below carries the ServiceAccount token. Keep it private: helm
+# refuses to be quiet about a group- or world-readable config, and the warning
+# would otherwise be the first thing in every recorded remediation error.
+umask 077
 
 SA_DIR=/var/run/secrets/kubernetes.io/serviceaccount
 
@@ -26,6 +30,7 @@ users:
   user:
     token: ${TOKEN}
 EOF
+  chmod 600 "${KUBECONFIG:-/tmp/kubeconfig}"
   export KUBECONFIG="${KUBECONFIG:-/tmp/kubeconfig}"
   echo "kubeconfig written to $KUBECONFIG"
 fi

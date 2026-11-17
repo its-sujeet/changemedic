@@ -60,6 +60,39 @@ jobs:
           done
           helm template changemedic deploy/charts/changemedic -n changemedic > /dev/null
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: The operator Role can finish a remediation
+        run: |
+          pip install --quiet pyyaml
+          # helm stores a release in a Secret in the workload's namespace, and
+          # `helm rollback` updates it. With read-only access every in-cluster
+          # remediation failed *after* the target revision had been computed —
+          # a host-side test against an admin kubeconfig cannot see this.
+          helm template changemedic deploy/charts/changemedic -n changemedic \
+            --set 'guard.allowedNamespaces={demo,orders}' > /tmp/rendered.yaml
+          python - <<'PY'
+          import yaml
+
+          docs = [d for d in yaml.safe_load_all(open("/tmp/rendered.yaml")) if d]
+          roles = [d for d in docs if d["kind"] == "Role"]
+          assert {r["metadata"]["namespace"] for r in roles} == {"demo", "orders"}, roles
+          for role in roles:
+              granted = {
+                  (resource, verb)
+                  for rule in role["rules"]
+                  for resource in rule["resources"]
+                  for verb in rule["verbs"]
+              }
+              namespace = role["metadata"]["namespace"]
+              # helm's release record, and the objects the fallback replaces.
+              assert ("secrets", "update") in granted, namespace
+              assert ("deployments", "patch") in granted, namespace
+              assert ("services", "update") in granted, namespace
+          print("operator roles:", sorted(r["metadata"]["namespace"] for r in roles))
+          PY
+
   gate:
     name: capsule gate
     runs-on: ubuntu-latest

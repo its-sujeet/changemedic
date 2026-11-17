@@ -174,20 +174,24 @@ Guards: one reproduction at a time (`threading.Lock`), `wait_seconds` deadline
    resource restore above the policy ceiling.
 3. `KubeExecutor` prefers Helm when a release exists (`helm rollback <rev>`),
    because these objects are Helm-managed; direct API writes are the fallback and
-   are documented as creating a field-manager entry.
+   are documented as creating a field-manager entry. A helm *failure* takes the
+   same fallback path: the plan carries the last-good manifest, and stage 8
+   judges the result, so the tool's permission problem never becomes the
+   incident's outcome. Helm's own error is kept in the detail.
 4. The action is recorded in the ledger, and the deployment it replaced is marked
    `failed` — otherwise the generic "previous release was healthy" rule would
    make a known-broken revision the next rollback target. A rollback performed by
    hand (`scripts/heal.sh`) takes the same path: it reports itself with
    `status: restored`, which retires the broken row and records the restored
    revision as last-good, because it never went through the control plane.
-5. Stage 8 polls the fault signature and only then sets `verified=true`; the
+5. Stage 8 polls the fault signature *and* replays the project's probe — pods
+   Ready with 500s is not "fixed". Only then does it set `verified=true`; the
    result is written to `remediation.json`, `capsule.json#verification`, and the
    capsule is re-sealed.
 
-Remaining gap: `auto_revert_on_failed_verification` is parsed but not acted on,
-and `code_regression` verification uses the signature only — the replay hook is
-in place (`replay.py`) but only exercised when a plan carries a replay spec.
+Remaining gap: `auto_revert_on_failed_verification` is parsed but not acted on —
+a failed verification leaves the incident `resolved: false` and waits for a
+human, which is the conservative half of that policy but not all of it.
 
 ## P6 — report and promotion gate (done)
 
@@ -289,7 +293,7 @@ Observed on `minikube -p changemedic` (one install, two workloads, 2026-11-16):
 
 | Check | Result |
 |---|---|
-| `pytest services` | 172 passed (23 in `test_projects.py`, 5 in `test_replay.py`) |
+| `pytest services` | 173 passed (23 in `test_projects.py`, 5 in `test_replay.py`) |
 | default project seeded at startup | `payments-api-demo`, `POST /charge`, `allowed_namespaces: [demo]` |
 | second workload deployed in `orders` | `ci-deploy.sh --release orders-api` → project `orders-api-orders` auto-registered, `probe=null`, `last_good_revision=2` |
 | probe added to the second project | `PATCH /projects/orders-api-orders` → `POST /charge × 20 (error ≥ 400)`; `check` then passes 7/7 in the console ("all wired") |
@@ -307,6 +311,71 @@ project (two projects on two clusters would otherwise race between
 `load_kube_config()` and the first call); and the chart's operator `Role` is now
 rendered once per namespace in `guard.allowedNamespaces`, because a second
 project in another namespace was collecting into a 403.
+
+### In-cluster run — where the host run was lying
+
+Every result above came from `uvicorn` on the host, authenticating with the
+operator's kubeconfig. The artifact that ships is the chart, whose pod uses its
+own ServiceAccount. Running the same S5 through `./scripts/install.sh
+--extra-namespace orders` (two projects, two namespaces, in-cluster credentials)
+found a defect the host run could not see:
+
+```
+Error: update: failed to update: secrets "sh.helm.release.v1.orders-api.v7"
+  is forbidden: User "system:serviceaccount:changemedic:changemedic"
+  cannot update resource "secrets"
+```
+
+`helm rollback` stores the new release in a Secret **in the workload's
+namespace**, and the operator `Role` granted `get/list/watch` on secrets. So the
+rollback died after the target revision had already been computed: stage 7
+`failed`, the incident sat in `awaiting_approval`, and nothing in the host-based
+demo could ever have caught it — host auth is cluster-admin.
+
+Three changes, then the same incident was re-run:
+
+| Change | Why |
+|---|---|
+| operator `Role` gains `create/update/patch` on `secrets` | the helm release record is a Secret; same blast radius as the `patch` on `deployments` the Role already grants (that token can run arbitrary code as the workload) |
+| `KubeExecutor.apply` falls back to the last-good manifest when helm fails | helm can be broken, version-mismatched, or under-permissioned; the plan already carries the manifest, and stage 8 decides what "fixed" means, so an error in the tool must not be recorded as an error in the world |
+| `_helm_error()` strips helm's `WARNING:` lines before recording stderr | the 400-character stage detail was entirely kubeconfig warnings, i.e. an incident page that showed a failed rollback without saying why |
+| `docker-entrypoint.sh` writes the kubeconfig with `umask 077` | it carries the ServiceAccount token, and helm is right to complain |
+
+Re-run of `inc-20261117-035237-cd47` (project `orders-api-orders`, in-cluster):
+
+| Stage | Observed |
+|---|---|
+| 2 collect | 1 pod, 7 events, 0 restarts; probe posted 20 requests to `http://orders-api.orders.svc.cluster.local/charge` from inside the pod — no port-forward, so no `pods/portforward` grant needed |
+| 4 hypothesize | `code_regression` 0.78 |
+| 6 reproduce | `cm-repro-20261117-035237-cd47` created, fault reproduced from the captured manifest |
+| 7 remediate | `helm rollback orders-api -> revision 5`, `method=helm` |
+| 8 verify | "pods Ready and 0% of 20 replayed request(s) fail (probe measurement)", `resolved`, `verified=true` |
+| gate | capsule copied out of the pod's PVC, `./scripts/gate.sh` → 5/5 PASS, `gate: open` |
+
+Then the fallback itself was exercised, by removing exactly one verb from the
+live Role (`update` on `secrets`) and re-running a fresh S5 — the state a
+misconfigured cluster would be in:
+
+| Stage | Observed |
+|---|---|
+| 7 remediate | `rollback_release via api-apply: helm rollback failed: Error: update: failed to update: secrets "sh.helm.release.v1.orders-api.v11" is forbidden …` — the real cause, on the incident page |
+| 7 applied | last-good manifest re-applied to `demo/orders`: Service replaced, Deployment replaced |
+| 8 verify | "pods Ready and 0% of 20 replayed request(s) fail", `resolved`, `verified=true`, image back to `1.0.0` |
+| gate | 5/5 PASS, `gate: open` |
+| ledger | the row says `changemedic/api-apply`, next to the earlier `changemedic/helm` — which method ran is recorded, not assumed |
+
+Attempting that run also found the *second* half of the same permission bug: the
+manifest fallback replaces the Service as well as the Deployment, and the Role
+granted `update` on `services` only to nobody — the first fallback died with
+`403` on `replace_namespaced_service`. The Role now grants
+`create/update/patch` on `services`, `configmaps` and `secrets`, and CI asserts
+`("services", "update")` as well, because a permission that only one code path
+needs still has to be tested from that path.
+
+One operational note: patching a chart-managed object by hand (as the test above
+did) makes the next `helm upgrade` fail with `conflict occurred while applying
+object … Kind=Role: conflict with "kubectl-patch"`. Deleting the Role and
+letting helm recreate it is the fix; the alternative is `helm upgrade --force`.
 
 ## Remaining work
 

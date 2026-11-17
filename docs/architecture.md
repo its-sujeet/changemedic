@@ -28,7 +28,7 @@ Three properties make that defensible:
 | Pipeline | Runs stages 2-5 on incident creation and stage 6 on demand | `changemedic/pipeline.py` |
 | Reproduction | `cm-repro-<id>` namespace: quota, limit range, deny-ingress, TTL, manifest replay | `changemedic/reproduce.py` |
 | Replay | Request replay defined by the project's probe; the same one used by measurement, reproduction and verification | `changemedic/replay.py` |
-| Remediation | Policy decision → bounded action (helm rollback / manifest apply / resource restore) → ledger row | `changemedic/remediation.py` |
+| Remediation | Policy decision → bounded action (helm rollback, or the last-good manifest when helm fails / is absent) → ledger row | `changemedic/remediation.py` |
 | Report | Capsule → Markdown (also served at `GET /incidents/{id}/report`) | `changemedic/report.py` |
 | Promotion gate | Integrity + fault class + verified fix; exit 1 when blocked | `changemedic/gate.py`, `scripts/gate.sh` |
 | Metrics | Live traffic measurement: PromQL, or a bounded replay of the project's probe — the same request stages 6 and 8 run | `changemedic/metrics.py` |
@@ -139,7 +139,7 @@ failure) could escape the blast radius. Out of scope; documented.
 | Images | GHCR by tag/digest; `imagePullSecrets` supported for private packages |
 | Storage | `ReadWriteOnce` PVC (`/data`), `CM_STORAGE_CLASS` per cluster; `s3` backend is an adapter stub |
 | Networking | `ClusterIP` only; `kubectl port-forward` for access; no ingress required |
-| Auth | in-cluster ServiceAccount via `docker-entrypoint.sh`-generated kubeconfig |
+| Auth | in-cluster ServiceAccount via `docker-entrypoint.sh`-generated kubeconfig (`umask 077`: it carries the token) |
 | Multi-project | One project per `(service, namespace)`; optional per-project `kubeconfig` for another cluster. `install.sh --extra-namespace NS` renders the operator `Role` and the guardrail allowlist for that namespace |
 | State | SQLite on the PVC; `CM_DATABASE_URL` switches to Postgres |
 | Scaling | 1 replica by design (`Recreate` strategy); the job queue is in-process |
