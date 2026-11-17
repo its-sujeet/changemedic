@@ -29,7 +29,7 @@ from ..ledger import record_deployment
 from ..pipeline import investigate_incident
 from ..projects import ProjectError, ensure_for_event, get_project
 from ..schemas import AlertmanagerPayload, DeployEvent, DeploymentOut
-from ..telemetry import DEPLOYMENTS, WEBHOOKS
+from ..telemetry import DEPLOYMENTS, INCIDENTS, WEBHOOKS
 
 router = APIRouter(prefix="/webhooks", tags=["webhooks"])
 log = logging.getLogger("changemedic.webhooks")
@@ -116,6 +116,7 @@ def alertmanager(
             alert_fingerprint=fingerprint,
         )
         created.append(incident.id)
+        INCIDENTS.labels(project.id, alert.labels.get("severity", "warning"), "alertmanager").inc()
         background.add_task(investigate_incident, incident.id)
         log.info(
             "incident %s created from alert %s (project %s)",

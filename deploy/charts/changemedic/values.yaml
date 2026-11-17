@@ -93,6 +93,8 @@ monitoring:
 
 service:
   type: ClusterIP
+  # Used when type=NodePort, e.g. to let GitHub reach the webhook on EC2.
+  nodePort: 30080
   port: 80
   targetPort: 8000
 
