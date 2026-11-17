@@ -474,6 +474,8 @@ Observed after the change:
 | setup check from the console | **Run setup check** → 7 checks, `ok: true`, "ALL WIRED" chip |
 | no-probe project (temporary fixture, deleted) | **Right now** says "No probe yet — there is nothing to measure." with an **Add a probe** button; step 3 says "6 alerts in one file" |
 | narrow viewports | 880 px: steps stack, tiles 2-up; 430 px: single column, no overflow |
+| cluster recovery | the Minikube node was OOM-killed during the final image build; it was rebuilt with the documented `minikube delete`/`start` path, the three images were reloaded, both charts reinstalled and both projects re-registered. The final `:8082` console shows the new cards with zero console errors |
+| `scripts/install.sh --extra-namespace orders` | first run failed with "namespaces orders not found" — the chart renders a Role there before the namespace exists. Extra namespaces are now created up front; the rerun installed cleanly |
 
 ## Remaining work
 

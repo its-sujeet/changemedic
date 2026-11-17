@@ -36,6 +36,11 @@ for ns in ${EXTRA_NS[@]+"${EXTRA_NS[@]}"}; do
 done
 
 kubectl create namespace "$DEMO_NS" --dry-run=client -o yaml | kubectl apply -f -
+# The chart renders a Role and RoleBinding in every watched namespace; those
+# applies fail if an extra namespace has not been created yet.
+for ns in ${EXTRA_NS[@]+"${EXTRA_NS[@]}"}; do
+  kubectl create namespace "$ns" --dry-run=client -o yaml | kubectl apply -f -
+done
 
 echo "==> payments-api -> $DEMO_NS"
 helm upgrade --install payments-api deploy/charts/payments-api \
