@@ -51,6 +51,10 @@ class Settings(BaseSettings):
     monitor_min_requests: int = 10
     monitor_dedupe_minutes: int = 15
 
+    # Admin-only demo control surface (break/heal/trigger events). Off unless a
+    # demo install explicitly turns it on.
+    demo_controls_enabled: bool = False
+
     # GitHub: the API base is overridable so tests (and GitHub Enterprise) never
     # reach the public service. `github_secret` is the default HMAC secret for a
     # repo connection that does not carry its own.

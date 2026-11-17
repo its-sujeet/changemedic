@@ -430,6 +430,11 @@
   .rules td.f { font-family: var(--mono); font-size: 11.5px; }
 
   /* ---------- developer integrations ---------- */
+  .demo-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .demo-actions .btn { justify-content: center; }
+  .btn.bad { border-color: rgba(255,107,107,.45); color: var(--bad); background: rgba(255,107,107,.07); }
+  .btn.bad:hover:not(:disabled) { background: rgba(255,107,107,.14); }
+  .demo-status { margin-top: 11px; font-size: 11.5px; color: var(--dim); overflow-wrap: anywhere; }
   .section-label {
     grid-column: 1 / -1; margin: 10px 2px -2px;
     font-size: 11px; letter-spacing: .09em; text-transform: uppercase; color: var(--faint);
@@ -652,6 +657,7 @@
     .step { border-right: 0; border-bottom: 1px solid var(--line); }
     .step:last-child { border-bottom: 0; }
     .tiles, .tiles.pulse { grid-template-columns: 1fr 1fr; }
+    .demo-actions { grid-template-columns: 1fr 1fr; }
   }
   @media (max-width: 860px) {
     .shell { grid-template-columns: 1fr; }
@@ -2142,6 +2148,79 @@ async function loadAccess(created) {
   if (old) old.replaceWith(fresh);
 }
 
+// -- demo controls (admin) ----------------------------------------------------
+
+async function demoAction(project, action, button) {
+  if (button) {
+    button.disabled = true;
+    button.textContent = "Working…";
+  }
+  try {
+    const result = await api("/demo/" + encodeURIComponent(project.id) + "/" + action, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    });
+    const status = document.getElementById("demo-status");
+    if (status) status.textContent = action + " → " + JSON.stringify(result).slice(0, 220);
+    toast(action + " triggered", "ok");
+    state.signature = "";
+    load();
+    return result;
+  } catch (err) {
+    toast(err.message, "bad");
+    return null;
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.textContent = button.dataset.label || "Run";
+    }
+  }
+}
+
+function demoControlCard(project) {
+  const card = section("Demo controls", chip("admin · 1 click"));
+  card.classList.add("half");
+  const body = el("div", "card-body");
+  body.append(el(
+    "p",
+    "card-lead",
+    "Create real events without a terminal: break or heal the app, fire an alert, record a push or a deploy. Everything lands in the same ledger and incident pipeline."
+  ));
+  const actions = el("div", "demo-actions");
+  const buttons = {};
+  for (const [action, label] of [
+    ["break", "Break app"],
+    ["heal", "Heal app"],
+    ["alert", "Fire alert"],
+    ["push", "Send push"],
+    ["deploy", "Report deploy"],
+  ]) {
+    const btn = el("button", "btn " + (action === "break" ? "bad" : ""), label);
+    btn.type = "button";
+    btn.dataset.label = label;
+    btn.addEventListener("click", () => demoAction(project, action, btn));
+    buttons[action] = btn;
+    actions.append(btn);
+  }
+  const full = el("button", "btn primary", "Run full demo");
+  full.type = "button";
+  full.dataset.label = "Run full demo";
+  full.addEventListener("click", async () => {
+    full.disabled = true;
+    await demoAction(project, "break", null);
+    await demoAction(project, "alert", null);
+    full.disabled = false;
+  });
+  actions.append(full);
+  body.append(actions);
+  const status = el("div", "demo-status", "Ready. “Run full demo” breaks the app and fires an alert in one click.");
+  status.id = "demo-status";
+  body.append(status);
+  card.append(body);
+  return card;
+}
+
 function projectPage() {
   const wrap = clear($("#wrap"));
   const project = currentProject();
@@ -2228,6 +2307,9 @@ function projectPage() {
   grid.append(githubCard(project));
   grid.append(agentCard(project));
 
+  if (isAdmin() && state.apiInfo && state.apiInfo.demo_controls_enabled) {
+    grid.append(demoControlCard(project));
+  }
   if (isAdmin()) grid.append(accessCard([], []));
 
   grid.append(el("div", "section-label", "Operator details"));

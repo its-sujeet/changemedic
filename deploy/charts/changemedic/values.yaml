@@ -73,6 +73,11 @@ policies:
       action: rollback_release
       autonomy: approve
 
+# Admin-only demo control buttons (break/heal, fire alert/push/deploy).
+# Off by default; turn on only for a demo install.
+demo:
+  controlsEnabled: false
+
 # Built-in real-time watcher: probes every project and opens incidents on
 # sustained errors, so a developer does not need to install Prometheus first.
 monitor:

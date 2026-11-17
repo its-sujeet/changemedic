@@ -71,6 +71,8 @@ spec:
               value: {{ .Values.externalUrl | quote }}
             - name: CM_GRAFANA_URL
               value: {{ .Values.grafana.url | quote }}
+            - name: CM_DEMO_CONTROLS_ENABLED
+              value: {{ .Values.demo.controlsEnabled | quote }}
             - name: CM_MONITOR_ENABLED
               value: {{ .Values.monitor.enabled | quote }}
             - name: CM_MONITOR_INTERVAL_SECONDS

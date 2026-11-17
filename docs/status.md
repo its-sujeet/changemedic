@@ -517,6 +517,7 @@ Observed on a low-cost EC2 host (not EKS), 2026-11-17:
 | UI clarity pass | commit history now uses the same tag/detail card shape as Deployments (`latest` / `push`, release and incident badges); an unclassified incident says "cause not proven yet" with the next action, and deployment images render as short `name:tag` instead of full digests. Rebuilt/rolled out on EC2 and verified by browser screenshots |
 | built-in real-time monitor | `monitor.py` probes every enabled project every 15 s, opens a deduplicated `monitor`-sourced incident at ≥20% errors over ≥10 requests and investigates it automatically. Chart values `monitor.*`; console chip **auto-monitor · every 15s**; banner under Right now. Fixed a UI bug where signing in through the form never started the health/monitor chip refresh |
 | auto-monitor proof on EC2 | set `failRate=1`, sent **no** alert; 15 s later incident `inc-20261117-200313-9089` appeared with `trigger_source=monitor`, `code_regression`, sealed capsule and 8 stages. Restored `failRate=0`; pulse back to 20 requests / 0 errors |
+| demo controls | `routers/demo.py` (admin-only, `CM_DEMO_CONTROLS_ENABLED`): break/heal call the demo app's new `/control` endpoint, alert/push/deploy build the same payloads as the webhooks. Console card with 6 buttons; "Fire alert" clicked in the browser created `inc-20261117-203710-563b` with zero console errors. All actions audited |
 
 ## Remaining work
 

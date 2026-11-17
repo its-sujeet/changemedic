@@ -185,6 +185,15 @@ jumps to the card that does the work, so "why is this not monitored yet" has one
 answer on one screen. Operator material (wiring, setup check, policy,
 `policies.yaml`) sits below it, under an **Operator details** label.
 
+### Demo controls (admin, opt-in)
+
+For a demo install, `demo.controlsEnabled=true` adds an admin-only **Demo controls**
+card to the project page. One click can **break** or **heal** the app (through a
+`/control` endpoint on the demo workload), **fire an alert**, **send a push**,
+**report a deploy**, or **run the full demo** (break + alert). These build the
+same payloads as the real webhooks, use the same pipeline and are written to the
+audit log. Disabled by default.
+
 ### Built-in real-time monitoring
 
 No monitoring tool is required. ChangeMedic probes **every enabled project**

@@ -16,7 +16,7 @@ from . import monitor, telemetry
 from .config import get_settings
 from .db import SessionLocal, init_db
 from .projects import ensure_default_project
-from .routers import auth, health, incidents, integrations, projects, webhooks
+from .routers import auth, demo, health, incidents, integrations, projects, webhooks
 
 logging.basicConfig(
     level=logging.INFO,
@@ -80,6 +80,7 @@ def create_app() -> FastAPI:
 
     app.include_router(health.router)
     app.include_router(auth.router)
+    app.include_router(demo.router)
     app.include_router(webhooks.router)
     app.include_router(projects.router)
     app.include_router(integrations.router)
@@ -106,6 +107,7 @@ def create_app() -> FastAPI:
             "grafana_url": settings.grafana_url,
             "monitor_enabled": settings.monitor_enabled,
             "monitor_interval_seconds": settings.monitor_interval_seconds,
+            "demo_controls_enabled": settings.demo_controls_enabled,
             "docs": "/docs",
             "endpoints": [
                 "/healthz",
