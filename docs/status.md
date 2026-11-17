@@ -509,6 +509,8 @@ Observed on a low-cost EC2 host (not EKS), 2026-11-17:
 | Live pulse | payments-api/demo: 20/20 requests, 0 failures, p95 46 ms |
 | Commit history | signed-free push recorded, dedicated history view shows SHA/message/author/branch and linked deploy/incident badges |
 | Cost note | one t3.large is far cheaper than an EKS control plane; EKS/ECR IAM calls remain denied for this AWS identity |
+| demo app | public repo `its-sujeet/changemedic-demo-app` (FastAPI + Helm + deploy workflow + harness). Built on the instance, deployed as `checkout-api` in `demo`, onboarded as `checkout-api-demo` with probe and GitHub connection |
+| real-world harness | healthy probe 200×20 → inject `failRate=1` → probe 500×20 → unique Alertmanager fingerprint → new incident `inc-20261117-163033-b4e3`, `code_regression` from live traffic, 8 stages, sealed capsule; report and archive URLs printed by `scripts/e2e.sh` |
 
 ## Remaining work
 

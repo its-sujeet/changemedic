@@ -115,6 +115,15 @@ list as well as to the registry:
 A project outside the list can be registered and collected from, but policy
 refuses to act in it — the allowlist and the Role come from the same set.
 
+## Try it against a real app
+
+A separate public repo, [`changemedic-demo-app`](https://github.com/its-sujeet/changemedic-demo-app),
+contains a faultable FastAPI service, its Helm chart, a GitHub Actions deploy
+workflow and a harness (`scripts/onboard.sh`, `probe.sh`, `send-alert.sh`,
+`send-push.sh`, `e2e.sh`). It demonstrates the three contracts — probe, labelled
+alert, deploy event — that work for any real workload, and was driven end to end
+against the EC2 install described in `docs/status.md`.
+
 ## Developer onboarding
 
 The project page is also the onboarding page: a developer connects the
