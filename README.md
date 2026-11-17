@@ -115,6 +115,60 @@ list as well as to the registry:
 A project outside the list can be registered and collected from, but policy
 refuses to act in it — the allowlist and the Role come from the same set.
 
+## Developer onboarding
+
+The project page is also the onboarding page: a developer connects the
+repository that deploys their service, installs one generated manifest on their
+own deployment, and watches a live measurement — without editing a config map or
+asking an operator.
+
+**1. Connect the repository.** The token is write-only: it is stored because
+starting a workflow needs it, and the API only ever says `has_token`.
+
+```bash
+curl -s -X PUT localhost:8080/projects/orders-api-orders/github \
+  -H 'content-type: application/json' -d '{
+  "repo": "acme/orders-api",            # owner/name, a clone URL or an SSH remote
+  "branch": "main",
+  "workflow": "deploy.yml",             # blank = record the commit only
+  "token": "ghp_…",                     # repo + workflow scope
+  "secret": "the webhook secret"        # blank = CM_GITHUB_SECRET
+}'
+curl -s -X POST localhost:8080/projects/orders-api-orders/github/test
+```
+
+Point the repository's webhook at `POST /webhooks/github` (content type
+`application/json`, event `push`). A push does exactly two things: the commit is
+recorded against the project (evidence for the next incident), and, when a token
+and workflow are configured, `workflow_dispatch` starts the deploy pipeline the
+team already trusts. ChangeMedic never deploys on its own, and the ledger still
+learns the release from `POST /webhooks/deploy` — so "what changed" keeps naming
+a Helm revision, not only a commit. The signature is checked with the
+connection's secret (falling back to `CM_GITHUB_SECRET`); a repository nobody
+connected is answered `200 ignored`, not `404`, so GitHub's delivery log stays
+useful.
+
+**2. Install the agent.** `GET /projects/<slug>/agent` renders one applyable
+file — a `PrometheusRule` whose alerts carry `service` and `namespace`, and a
+`ConfigMap` holding the same probe the project measures with. The console's agent
+card has Copy and Download; the manifest is generated from the project, so it
+cannot drift from what the service actually does.
+
+```bash
+curl -s localhost:8080/projects/orders-api-orders/agent | jq -r .manifest \
+  > orders-api-orders-changemedic-agent.yaml
+kubectl apply -f orders-api-orders-changemedic-agent.yaml
+```
+
+**3. Watch the pulse.** `GET /projects/<slug>/pulse` replays the project's probe
+once and returns the reading (error rate, p95, status codes, first error body),
+cached for 5 s in-process so a polling page cannot queue probes. The console polls
+it only while the project page is open, and stops the moment you navigate away.
+
+The page also carries an onboarding checklist — registered, probe, repository,
+first push, agent — each row ticking from what the API just returned, so "why is
+this not monitored yet" has one answer on one screen.
+
 ## Any-cluster install
 
 ChangeMedic has no Minikube-specific dependency. On EKS, k3s, or any cluster

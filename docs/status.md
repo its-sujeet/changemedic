@@ -1,20 +1,21 @@
 # Status / resume note
 
-Last updated: 2026-11-16
+Last updated: 2026-11-17
 
 ## Where the project is
 
 **P0 skeleton**, **P1 ledger + webhooks**, **P2 collectors + capsule** and
 **P3 correlator**, **P4 reproduction**, **P5 remediation + verification**, **P6
-report + promotion gate**, **P7 metrics + console**, **P8 evaluation** and **P9
-projects** are done and verified on a live Minikube cluster. Everything below was
+report + promotion gate**, **P7 metrics + console**, **P8 evaluation**, **P9
+projects** and **P10 developer onboarding** are done and verified on a live
+Minikube cluster. Everything below was
 observed, not assumed; `docs/evaluation.md` holds the five-scenario run.
 
 ## Verified working
 
 | Check | Result |
 |---|---|
-| `pytest services` | 172 passed |
+| `pytest services` | 203 passed |
 | `ruff check .` | clean |
 | `helm lint` both charts | pass |
 | `helm template` for S1–S5 overlays | pass |
@@ -376,6 +377,66 @@ One operational note: patching a chart-managed object by hand (as the test above
 did) makes the next `helm upgrade` fail with `conflict occurred while applying
 object … Kind=Role: conflict with "kubectl-patch"`. Deleting the Role and
 letting helm recreate it is the fix; the alternative is `helm upgrade --force`.
+
+## P10 — developer onboarding (done)
+
+A project was something an operator registered; a developer could not connect
+their own repository, could not install what makes their deployment report, and
+had to start an investigation to learn whether the service was up. P10 adds the
+three surfaces that make onboarding self-service, per project:
+
+- **`github.py` + `/projects/{slug}/github`** — a repository connection
+  (`repo`, `branch`, `workflow`, token, HMAC secret). The token is write-only;
+  `PUT` is tri-state (omitted keeps, `""` clears, a value replaces), because the
+  console cannot send back a value it never received.
+- **`POST /webhooks/github`** — HMAC-verified push receiver: record the head
+  commit against the project, then `workflow_dispatch` the configured workflow
+  if a token exists. The ledger still learns releases from
+  `POST /webhooks/deploy`, so a commit is evidence, not a deploy.
+- **`agent.py` + `/projects/{slug}/agent`** — one generated manifest per project:
+  a `PrometheusRule` whose alerts are scoped by `app.kubernetes.io/name` and
+  labelled `service`/`namespace`, plus a `ConfigMap` carrying the project's
+  probe.
+- **`/projects/{slug}/pulse` + console cards** — one bounded probe, cached 5 s
+  in-process, polled by the console only while the project page is open; plus an
+  onboarding checklist (registered, probe, repository, first push, agent) and
+  commit list.
+
+Two decisions worth recording:
+
+- **A push does not write the ledger.** Recording it as a deployment would
+  invent a release CI never reported, and then "what changed" would point at a
+  commit instead of at the Helm revision that actually ran. The commit table is
+  the missing half of the story, not a replacement for it.
+- **No token is not an error.** A connection without a token records the commit
+  and reports "no workflow was started" as a skip; the team's own CI still
+  deploys. Only a configured dispatch that GitHub refuses becomes an error — and
+  the commit stays recorded either way.
+
+Observed while building it (2026-11-17, local API against `minikube -p
+changemedic`):
+
+| Check | Result |
+|---|---|
+| `pytest services` | 203 passed (30 new in `test_integrations.py`) |
+| `ruff check .` | clean |
+| repo normalisation | `https://github.com/acme/orders-api.git` stored as `acme/orders-api`; `.github/workflows/deploy.yml` stored as `deploy.yml` |
+| token handling | `PUT` then `GET` → `has_token: true`, token absent from every response body; omitted token kept it, `""` cleared it |
+| push, connected + secret | `POST /webhooks/github` with `X-Hub-Signature-256` → `received: ["payments-api-demo"]`, one commit row, subject line only |
+| dispatch with a fake token | `dispatched: []`, `errors: ["… GitHub answered 401 …"]`, commit still recorded — the failure is per connection |
+| wrong signature | `401`, no commit written |
+| repo nobody connected | `200 {"ignored": …}` |
+| pulse (in-cluster) | `replayed 20 request(s) against payments-api/demo (POST /charge × 20)`, `0%` errors, p95 48–57 ms across samples; second call inside 5 s served from cache |
+| console | project page renders live pulse, onboarding checklist, GitHub card (form → summary → commits), agent card with 141-line manifest, copy/download; zero console errors; pulse timers cleared when navigating away |
+
+Two defects found by looking rather than by testing:
+
+- The cards were built by `projectPage()` without ids, so the asynchronous
+  refresh could never find them to replace — the page stayed on "Reading the
+  connection…" after a successful fetch. Ids now belong to the builders.
+- PyYAML folded long PromQL expressions into escaped quoted scalars, which made
+  the generated manifest unreadable in review. They are emitted as `|` blocks
+  now. Round-trip to the same expression is asserted by loading the manifest back.
 
 ## Remaining work
 

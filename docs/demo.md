@@ -177,6 +177,43 @@ No approval button appears: `image_pull → revert_image, autonomy: auto` runs
 immediately, and stage 8 still has to observe a healthy workload before the
 incident is called resolved. Roughly 30 s from alert to gate.
 
+## 9. Developer onboarding (2 min)
+
+The part a developer does without an operator. Open the project page
+(`#/projects/payments-api-demo`) and scroll past the pulse:
+
+1. **GitHub card.** Paste a repository (a clone URL works), branch `main`,
+   workflow `deploy.yml`, a token with `repo` + `workflow`, and a webhook secret.
+   Press **Connect repository**. The card flips to a summary: the normalised
+   `owner/name`, the webhook URL to paste into GitHub → Settings → Webhooks
+   (content type `application/json`, event `push`), and whether the signature is
+   verified. The token is never shown again.
+2. **Send a push.** With a real token and workflow this starts the deploy; with
+   a fake one the card's **Test connection** and the push's `errors` both say
+   `401`, and the commit is still recorded — a deploy that did not start is
+   visible as such.
+
+   ```bash
+   BODY=$(python3 -c 'import json; print(json.dumps({"ref": "refs/heads/main",
+     "repository": {"full_name": "acme/orders-api"},
+     "head_commit": {"id": "b" * 40, "message": "fix(fees): stop multiplying by 100",
+                     "author": {"name": "dev"}}}))')
+   SIG="sha256=$(printf '%s' "$BODY" | openssl dgst -sha256 -hmac s3cret -r | cut -d' ' -f1)"
+   curl -s -X POST localhost:8080/webhooks/github -H 'content-type: application/json' \
+     -H 'x-github-event: push' -H "x-hub-signature-256: $SIG" -d "$BODY"
+   ```
+
+   The commit appears under **Recent pushes** within 15 s, and the checklist's
+   "Push received" ticks.
+3. **Agent card.** It is generated from this project: six alerts labelled
+   `service=payments-api`, and the same `POST /charge` probe the pulse uses. Press
+   **Copy** (or **Download**) and `kubectl apply -f` it into the workload's
+   cluster — the manifest's header carries the Alertmanager route it expects.
+
+The **Live pulse** card at the top is the measurement stages 2, 6 and 8 replay:
+error rate, p95 and status counts, refreshed every 5 s while the page is open and
+stopped when you leave it.
+
 ## Reset between runs
 
 ```bash

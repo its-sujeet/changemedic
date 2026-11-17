@@ -42,6 +42,13 @@ class Settings(BaseSettings):
     prometheus_url: str = "http://prometheus-operated.monitoring.svc:9090"
     external_url: str = "http://localhost:8080"
 
+    # GitHub: the API base is overridable so tests (and GitHub Enterprise) never
+    # reach the public service. `github_secret` is the default HMAC secret for a
+    # repo connection that does not carry its own.
+    github_api_url: str = "https://api.github.com"
+    github_secret: str = ""
+    github_timeout: float = 10.0
+
     policies_path: Path = Path("/etc/changemedic/policies.yaml")
     repro_image: str = "ghcr.io/its-sujeet/changemedic-payments-api:1.0.0"
     chart_ref: str = "deploy/charts/payments-api"

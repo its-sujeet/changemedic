@@ -77,7 +77,71 @@ the ledger helpers (`latest_deployment`, `last_good_deployment`) all take a
 by `adopt_unassigned()` when the matching project is registered, so an upgrade
 does not make history disappear.
 
-## 4. Pipeline
+## 4. Developer onboarding
+
+A project can be registered by an operator (`POST /projects`) and still be
+useless to the developer who owns the service: nothing records their pushes, and
+nothing on their deployment sends an alert that names them. Three endpoints close
+that gap, all per project, all in `routers/integrations.py`.
+
+### Repository connection
+
+`GitHubConnection` stores `repo`, `branch`, `workflow`, a token and an HMAC
+secret. The token is **write-only through the API** (`has_token` is all the
+console sees), and `PUT` is tri-state: omitted keeps what is stored, `""` clears
+it, a value replaces it. That is not a detail — the console never receives the
+value, so "save the rest of the form" must not mean "delete the credential".
+Repository names normalise from `owner/name`, a clone URL, an SSH remote or a
+browser URL; a workflow normalises to a file name, because GitHub dispatches by
+name and never by path.
+
+`POST /projects/{slug}/github/test` reads the repository with the stored token
+and records the answer, so the card can show *why* a connection failed (401 is a
+bad token, 404 is a token that cannot see a private repo) instead of a generic
+failure.
+
+### The push receiver
+
+`POST /webhooks/github` resolves the project by `repository.full_name`, verifies
+`X-Hub-Signature-256` against that connection's secret (falling back to
+`CM_GITHUB_SECRET`), and then:
+
+1. writes the head commit to `commits` — evidence, **not** a deploy;
+2. if `dispatch` and `workflow` and a token are present, calls
+   `workflow_dispatch` for the branch.
+
+A push with no token is recorded and skipped with a reason, not reported as an
+error: recording only is a supported mode. A repository nobody connected is
+answered `200 {"ignored": …}`; a bad signature is `401` before anything is
+written. One repository may feed several projects (a monorepo split by namespace)
+— every matching connection is served.
+
+The ledger is deliberately not written here. Only CI knows the Helm revision that
+reached the cluster, and it reports that to `POST /webhooks/deploy`; a commit is
+an input to that story, not a replacement for it. That is why an incident can say
+"commit `bbbbbbb` was pushed 40 s before revision 7 rolled out".
+
+### The agent
+
+`agent.py` renders one applyable manifest per project: a `PrometheusRule` and a
+probe `ConfigMap`, both scoped by `app.kubernetes.io/name` — the same label the
+collector selects pods with. The alert expressions join `kube_pod_labels` instead
+of summing a whole namespace, and each alert carries `service` and `namespace` in
+its labels, which is what makes Alertmanager able to route it to the right
+project in an install that watches several services in one namespace. The
+manifest is generated from the project, so the probe in the file and the probe
+that runs are the same document by construction.
+
+### The pulse
+
+`GET /projects/{slug}/pulse` performs one bounded replay of the project's probe
+and returns the same reading shape the pipeline uses. It is cached for 5 s
+in-process so a page polling every 5 s cannot queue probes; the console polls
+only while the project page is open and clears its timer on navigation. A project
+without a probe answers `available: false` with the reason — the same honesty
+stage 2 applies.
+
+## 5. Pipeline
 
 ```
 trigger ─► collect ─► correlate ─► hypothesize ─► capsule ─► reproduce ─► remediate+verify ─► report
@@ -104,7 +168,7 @@ Every change goes through one endpoint, `POST /webhooks/deploy`, and
 replaced `failed` instead of promoting it, so a hand-rolled rollback cannot
 leave a broken revision as the next rollback target.
 
-## 5. Fault classes and evidence signatures
+## 6. Fault classes and evidence signatures
 
 | Fault class | Primary evidence | Detected by |
 |---|---|---|
@@ -117,7 +181,7 @@ leave a broken revision as the next rollback target.
 `code_regression` is the case that justifies the project: the cluster is
 healthy, so state-based diagnosis finds nothing.
 
-## 6. Isolation model
+## 7. Isolation model
 
 Reproduction runs in a **namespace on the same cluster**, not a second cluster:
 
@@ -131,7 +195,7 @@ This is portable (works on EKS, k3s, Minikube) and needs no cluster-admin beyond
 namespace create/delete. Tradeoff: a node-level fault (disk full, kubelet
 failure) could escape the blast radius. Out of scope; documented.
 
-## 7. Portability contract
+## 8. Portability contract
 
 | Concern | Decision |
 |---|---|
@@ -144,15 +208,22 @@ failure) could escape the blast radius. Out of scope; documented.
 | State | SQLite on the PVC; `CM_DATABASE_URL` switches to Postgres |
 | Scaling | 1 replica by design (`Recreate` strategy); the job queue is in-process |
 
-## 8. Security posture (stated, not implied)
+## 9. Security posture (stated, not implied)
 
 - RBAC is namespace-scoped for the watched workload; the repro ClusterRole is
   broad but guarded in code by prefix + label.
 - Capsules store hashes and key names for secrets, never values.
 - Remediation is restricted to `guard.allowedNamespaces`.
 - `mode=observe` gives a read-only deployment for evaluation runs.
+- The GitHub token and per-connection webhook secret are stored in the
+  control-plane database and never returned by the API, but they are not
+  encrypted at rest: anyone who can read the PVC has them. Use a fine-grained
+  token limited to the one repository and the `contents`/`actions` permissions
+  the workflow needs. A connection with no secret accepts an unverified push and
+  says so in the console; set one, or `CM_GITHUB_SECRET`, wherever the endpoint
+  is reachable by anything but GitHub.
 
-## 9. Roadmap state
+## 10. Roadmap state
 
 | Phase | State |
 |---|---|
@@ -166,3 +237,4 @@ failure) could escape the blast radius. Out of scope; documented.
 | P7 metrics + console | **done** — `metrics.py`, `/` console, `deploy/monitoring/` |
 | P8 evaluation | **done** — `scripts/evaluate.py`, `docs/evaluation.md` (S1–S5 on Minikube) |
 | P9 projects | **done** — registry, per-project probe/policy/kubeconfig, ledger scoping, console project page, `GET /projects/{id}/check` |
+| P10 developer onboarding | **done** — repository connection + webhook push receiver, generated agent manifest, live pulse, console cards and checklist |

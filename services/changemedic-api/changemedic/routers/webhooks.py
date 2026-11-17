@@ -15,11 +15,13 @@ project — that would put one team's incident in another team's ledger.
 
 from __future__ import annotations
 
+import json
 import logging
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
+from .. import github
 from ..config import get_settings
 from ..db import get_db
 from ..incidents import create_incident, find_recent_by_fingerprint
@@ -120,3 +122,101 @@ def alertmanager(
         )
 
     return {"created": created, "deduped": deduped, "firing": len(payload.alerts)}
+
+
+@router.post("/github")
+async def github_push(request: Request, db: Session = Depends(get_db)) -> dict:
+    """A push from a connected repository.
+
+    Two jobs, in this order: record the commit against the project (so the next
+    incident can say which commit preceded it), then — if the connection carries
+    a token and a workflow — ask GitHub to deploy it. ChangeMedic does not deploy
+    on its own; it starts the pipeline the team already trusts.
+
+    The signature is checked against the connection's secret (or
+    ``CM_GITHUB_SECRET``). A repository nobody connected is accepted and ignored:
+    GitHub sends every event a webhook is subscribed to, and answering 404 would
+    only make its delivery log noisy.
+    """
+    raw = await request.body()
+    if len(raw) > 1_000_000:
+        # A push payload is a few KB. Anything this large is not GitHub (or is a
+        # repository with a very unusual commit); refuse before parsing it.
+        raise HTTPException(status_code=413, detail="body is larger than 1 MB")
+    event = request.headers.get("x-github-event", "")
+    try:
+        payload = json.loads(raw or b"{}")
+    except json.JSONDecodeError:
+        raise HTTPException(status_code=400, detail="body is not JSON") from None
+
+    try:
+        repo = github.normalise_repo((payload.get("repository") or {}).get("full_name") or "")
+    except github.GitHubError:
+        # A signed-looking body with no repository is not a push: answering 400
+        # puts it in GitHub's delivery log as a failure, which is where the
+        # person who configured the webhook will look.
+        raise HTTPException(
+            status_code=400, detail="body has no repository.full_name (is this a push payload?)"
+        ) from None
+
+    connections = github.connections_for_repo(db, repo)
+    if not connections:
+        log.info("github push for %s ignored: no project connected", repo)
+        return {"repo": repo, "ignored": "no project is connected to this repository"}
+
+    header = request.headers.get("x-hub-signature-256")
+    verified = [c for c in connections if github.verify_signature(github.secret_for(c), raw, header)]
+    if not verified:
+        log.warning("github push for %s rejected: signature mismatch", repo)
+        raise HTTPException(status_code=401, detail="X-Hub-Signature-256 does not match")
+
+    if event == "ping":
+        return {"repo": repo, "pong": True, "projects": [c.project_id for c in verified]}
+
+    ref = payload.get("ref") or ""
+    received: list[str] = []
+    dispatched: list[str] = []
+    skipped: list[str] = []
+    errors: list[str] = []
+
+    for conn in verified:
+        if event != "push":
+            skipped.append(f"{conn.project_id}: event {event!r} is not handled")
+            continue
+        if ref and ref != f"refs/heads/{conn.branch}":
+            skipped.append(f"{conn.project_id}: {ref} is not refs/heads/{conn.branch}")
+            continue
+        commit = github.record_push(db, conn.project_id, payload)
+        if commit is None:
+            skipped.append(f"{conn.project_id}: push carried no head commit")
+            continue
+        received.append(conn.project_id)
+        if not conn.dispatch or not conn.workflow:
+            continue
+        if not conn.token:
+            # Documented mode: the commit is evidence, and the team's own CI
+            # deploys it. Saying so beats reporting a failure that is a choice.
+            skipped.append(f"{conn.project_id}: no token stored, so no workflow was started")
+            continue
+        ok, detail = github.dispatch(conn, conn.branch)
+        if ok:
+            dispatched.append(f"{conn.project_id}: {detail}")
+        else:
+            errors.append(f"{conn.project_id}: {detail}")
+
+    log.info(
+        "github push %s %s received=%s dispatched=%s skipped=%s",
+        repo,
+        (payload.get("head_commit") or {}).get("id", "")[:8],
+        received,
+        dispatched,
+        skipped,
+    )
+    return {
+        "repo": repo,
+        "ref": ref,
+        "received": received,
+        "dispatched": dispatched,
+        "skipped": skipped,
+        "errors": errors,
+    }

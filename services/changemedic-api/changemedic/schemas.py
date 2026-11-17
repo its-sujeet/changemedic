@@ -184,3 +184,19 @@ class ProjectOut(BaseModel):
 class ProjectCheck(BaseModel):
     ok: bool
     checks: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class GitHubIn(BaseModel):
+    """A repository connection as the console sends it.
+
+    `token` and `secret` are optional *and* tri-state: omitted keeps what is
+    stored, `""` clears it, a value replaces it. The API never returns either, so
+    the console cannot round-trip them.
+    """
+
+    repo: str
+    branch: str = "main"
+    workflow: str = ""
+    token: str | None = None
+    secret: str | None = None
+    dispatch: bool = True

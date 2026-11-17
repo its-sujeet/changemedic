@@ -13,7 +13,7 @@ from prometheus_client import make_asgi_app
 from .config import get_settings
 from .db import SessionLocal, init_db
 from .projects import ensure_default_project
-from .routers import health, incidents, projects, webhooks
+from .routers import health, incidents, integrations, projects, webhooks
 
 logging.basicConfig(
     level=logging.INFO,
@@ -57,6 +57,7 @@ def create_app() -> FastAPI:
     app.include_router(health.router)
     app.include_router(webhooks.router)
     app.include_router(projects.router)
+    app.include_router(integrations.router)
     app.include_router(incidents.router)
     app.mount("/metrics", make_asgi_app())
 

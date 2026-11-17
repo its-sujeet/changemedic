@@ -137,3 +137,54 @@ class StageEvent(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     incident: Mapped[Incident] = relationship(back_populates="stages")
+
+
+class GitHubConnection(Base):
+    """A repository whose pushes should reach one project.
+
+    The token is write-only through the API: it is stored because dispatching a
+    workflow needs it, and `has_token` is all the console ever sees back. A
+    connection with no token still works — GitHub then calls the webhook and
+    ChangeMedic records the commit, it just cannot start the deploy itself.
+    """
+
+    __tablename__ = "github_connections"
+
+    project_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    repo: Mapped[str] = mapped_column(String(256), default="", index=True)
+    branch: Mapped[str] = mapped_column(String(128), default="main")
+    # Workflow file to dispatch on push (".github/workflows/deploy.yml"), or
+    # empty for "record the commit, do not start anything".
+    workflow: Mapped[str] = mapped_column(String(256), default="")
+    token: Mapped[str] = mapped_column(Text, default="")
+    # HMAC secret for X-Hub-Signature-256. Empty means CM_GITHUB_SECRET, and if
+    # that is empty too the webhook is accepted unverified (documented).
+    secret: Mapped[str] = mapped_column(Text, default="")
+    dispatch: Mapped[bool] = mapped_column(Boolean, default=True)
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    check_detail: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+
+
+class Commit(Base):
+    """A push that touched a project's branch — the missing half of "what changed".
+
+    The ledger says which *release* changed; this says which *commit* was pushed
+    just before it, which is the question a developer actually asks first. It is
+    evidence, not a deploy: nothing here marks a revision healthy.
+    """
+
+    __tablename__ = "commits"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[str] = mapped_column(String(64), default="", index=True)
+    repo: Mapped[str] = mapped_column(String(256), default="")
+    sha: Mapped[str] = mapped_column(String(64), default="", index=True)
+    ref: Mapped[str] = mapped_column(String(256), default="")
+    message: Mapped[str] = mapped_column(Text, default="")
+    author: Mapped[str] = mapped_column(String(200), default="")
+    url: Mapped[str] = mapped_column(String(512), default="")
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

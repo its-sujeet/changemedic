@@ -227,7 +227,7 @@
   /* ---------- cards ---------- */
   .grid {
     display: grid; grid-template-columns: repeat(12, minmax(0, 1fr));
-    gap: 14px;
+    gap: 14px; align-items: start;
   }
   .card {
     grid-column: span 12; background: var(--panel); border: 1px solid var(--line);
@@ -420,6 +420,7 @@
   .check .mark { font-size: 12px; line-height: 1.5; text-align: center; }
   .check.ok .mark { color: var(--ok); }
   .check.bad .mark { color: var(--bad); }
+  .check.pending .mark { color: var(--faint); }
   .check .cname { font-weight: 550; font-size: 12.5px; }
   .check .cdetail { color: var(--dim); font-size: 12px; overflow-wrap: anywhere; }
   .rules { width: 100%; border-collapse: collapse; font-size: 12.5px; }
@@ -427,6 +428,58 @@
   .rules th { color: var(--faint); font-weight: 500; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
   .rules tr:last-child td { border-bottom: 0; }
   .rules td.f { font-family: var(--mono); font-size: 11.5px; }
+
+  /* ---------- developer integrations ---------- */
+  .gh-form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+  .field { display: grid; gap: 4px; font-size: 11.5px; color: var(--dim); min-width: 0; }
+  .field.full, .gh-form .full { grid-column: 1 / -1; }
+  .field input[type=text], .field input[type=password], .field input[type=url] {
+    background: #0a1119; border: 1px solid var(--line-2); border-radius: 8px;
+    color: var(--fg); font: inherit; font-size: 12.5px; padding: 7px 9px; outline: 0; width: 100%;
+  }
+  .field input:focus { border-color: var(--accent); }
+  .field .hintline { color: var(--faint); font-size: 11px; }
+  .field-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .gh-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .switch { display: inline-flex; gap: 7px; align-items: center; font-size: 12px; color: var(--dim); }
+  .switch input { accent-color: var(--accent); }
+  .gh-ok { color: var(--ok); font-size: 12px; }
+  .gh-warn { color: var(--warn); font-size: 12px; }
+  .gh-bad { color: var(--bad); }
+  .cmdline {
+    display: flex; align-items: center; gap: 8px; margin-top: 10px;
+    background: #080d14; border: 1px solid var(--line); border-radius: 9px; padding: 8px 11px;
+    overflow-wrap: anywhere;
+  }
+  .cmdline .mono { color: #b9c9da; }
+  .cmdline .copy { margin-left: auto; }
+  .agent-notes { margin: 10px 0 0; padding-left: 18px; color: var(--dim); font-size: 12px; }
+  .agent-notes li { margin: 3px 0; }
+  .manifest-toggle { border-top: 1px solid var(--line); }
+  .manifest-toggle summary {
+    cursor: pointer; padding: 9px 15px; color: var(--dim); font-size: 11.5px;
+    list-style: none; display: flex; gap: 8px; align-items: center;
+  }
+  .manifest-toggle summary::-webkit-details-marker { display: none; }
+  .manifest-toggle summary::before { content: "▸"; color: var(--faint); font-size: 10px; }
+  .manifest-toggle[open] summary::before { content: "▾"; }
+  .manifest-toggle summary:hover { color: var(--fg); }
+  pre.manifest {
+    margin: 0; padding: 14px 16px; overflow: auto; max-height: 420px;
+    background: #080d14; border-top: 1px solid var(--line);
+    font: 11.5px/1.55 var(--mono); color: #b9c9da; tab-size: 2;
+  }
+  .commits { display: grid; }
+  .commit {
+    display: grid; grid-template-columns: 78px minmax(0, 1fr) auto; gap: 10px;
+    padding: 8px 15px; border-bottom: 1px solid var(--line); align-items: baseline;
+  }
+  .commit:last-child { border-bottom: 0; }
+  .commit .sha { font-family: var(--mono); font-size: 11.5px; color: var(--accent); }
+  .commit .msg { min-width: 0; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .commit .meta { color: var(--faint); font-size: 11px; white-space: nowrap; }
+  .pulse-note { margin-top: 10px; color: var(--faint); font-size: 11.5px; overflow-wrap: anywhere; }
+  .tiles.pulse { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
   /* ---------- modal ---------- */
   .modal {
@@ -677,6 +730,18 @@ const state = {
   lastPoll: null,
   timer: null,
   polling: false,
+  // Developer onboarding, loaded per project and only while its page is open.
+  github: null,           // GET /projects/<slug>/github
+  githubForm: null,       // what is typed, survives a re-render
+  githubEditing: false,
+  agent: null,            // GET /projects/<slug>/agent
+  integrationsFor: null,  // slug the cards above belong to
+  integrationsPending: null,
+  pulse: null,            // GET /projects/<slug>/pulse (server caches 5 s)
+  pulseAt: 0,
+  pulseFor: null,
+  pulseTimer: null,
+  pulseTicks: 0,
 };
 
 // ---------------------------------------------------------------------------
@@ -704,6 +769,11 @@ const postJSON = (path, body) => api(path, {
 });
 const patchJSON = (path, body) => api(path, {
   method: "PATCH",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify(body),
+});
+const putJSON = (path, body) => api(path, {
+  method: "PUT",
   headers: { "content-type": "application/json" },
   body: JSON.stringify(body),
 });
@@ -1829,6 +1899,13 @@ function projectPage() {
 
   const grid = el("div", "grid");
 
+  // Developer surface first: what is live, where the code comes from, what to
+  // install. The operator material (wiring, check, policy) follows it.
+  grid.append(pulseCard(project));
+  grid.append(onboardingCard(project));
+  grid.append(githubCard(project));
+  grid.append(agentCard(project));
+
   const connection = section("Wiring", chip(project.kubeconfig ? "named kubeconfig" : "in-cluster"));
   connection.classList.add("half");
   const connBody = el("div", "card-body");
@@ -1921,6 +1998,630 @@ function projectPage() {
   grid.append(doc);
 
   wrap.append(grid);
+
+  // Both are per project and both outlive this render: the pulse keeps polling
+  // until the page is left, the connection is fetched once per project.
+  ensureIntegrations(project.id);
+  startPulse(project.id);
+}
+
+// ---------------------------------------------------------------------------
+// developer onboarding: github, agent, pulse
+// ---------------------------------------------------------------------------
+function resetIntegrations() {
+  stopPulse();
+  state.github = null;
+  state.githubForm = null;
+  state.githubEditing = false;
+  state.agent = null;
+  state.integrationsFor = null;
+  state.integrationsPending = null;
+  state.pulse = null;
+  state.pulseAt = 0;
+}
+
+async function ensureIntegrations(slug) {
+  if (state.integrationsFor === slug || state.integrationsPending === slug) return;
+  state.integrationsPending = slug;
+  const base = "/projects/" + encodeURIComponent(slug);
+  const [gh, ag] = await Promise.allSettled([api(base + "/github"), api(base + "/agent")]);
+  if (state.integrationsPending === slug) state.integrationsPending = null;
+  // The developer may have moved on while the pair was in flight; a response
+  // for a project that is no longer open must not paint over the new one.
+  if (state.project !== slug || state.view !== "project") return;
+  if (gh.status === "fulfilled") state.github = gh.value;
+  if (ag.status === "fulfilled") state.agent = ag.value;
+  state.integrationsFor = slug;
+  refreshIntegrationCards();
+}
+
+function refreshIntegrationCards(only) {
+  if (state.view !== "project") return;
+  const project = currentProject();
+  if (!project) return;
+  const builders = [
+    ["pulse-card", pulseCard],
+    ["onboarding-card", onboardingCard],
+    ["github-card", githubCard],
+    ["agent-card", agentCard],
+  ];
+  for (const [id, build] of builders) {
+    if (only && only !== id) continue;
+    const old = document.getElementById(id);
+    if (!old) continue;
+    const fresh = build(project);
+    fresh.id = id;
+    old.replaceWith(fresh);
+  }
+}
+
+// -- onboarding checklist ------------------------------------------------------
+
+function onboardingCard(project) {
+  const conn = state.github;
+  const commits = (conn && conn.commits) || [];
+  const steps = [
+    { name: "Project registered", detail: project.service + " in " + project.namespace, ok: true },
+    {
+      name: "Probe configured",
+      detail: project.probe
+        ? project.probe.method + " " + project.probe.path + " is what stages 2, 6 and 8 replay"
+        : "set one to measure traffic and reproduce a regression",
+      ok: Boolean(project.probe),
+    },
+    {
+      name: "Repository connected",
+      detail: conn && conn.connected
+        ? conn.repo + " · " + conn.branch
+        : "connect one below, or push a webhook at this project",
+      ok: Boolean(conn && conn.connected),
+    },
+    {
+      name: "Push received",
+      detail: commits.length
+        ? commits[0].short + " · " + commits[0].message
+        : conn && conn.connected
+          ? "nothing pushed since the repository was connected"
+          : "connect a repository to record pushes",
+      ok: commits.length > 0,
+    },
+    {
+      name: "Agent generated",
+      detail: state.agent
+        ? state.agent.alerts.length + " alerts · kubectl apply -f " + state.agent.filename
+        : "generating from the project",
+      ok: Boolean(state.agent),
+    },
+  ];
+  const done = steps.filter((step) => step.ok).length;
+  const card = section("Onboarding", chip(done + "/" + steps.length + " done"));
+  card.id = "onboarding-card";
+  card.classList.add("half");
+  const list = el("div", "checks");
+  for (const step of steps) {
+    const row = el("div", "check " + (step.ok ? "ok" : "pending"));
+    row.append(el("div", "mark", step.ok ? "✓" : "○"));
+    const main = el("div");
+    main.append(el("div", "cname", step.name));
+    main.append(el("div", "cdetail", step.detail));
+    row.append(main);
+    list.append(row);
+  }
+  card.append(list);
+  return card;
+}
+
+// -- live pulse ---------------------------------------------------------------
+
+function tile(label, value, tone, note) {
+  const node = el("div", "tile" + (tone ? " " + tone : ""));
+  node.append(el("div", "label", label));
+  node.append(el("div", "value", value));
+  if (note) node.append(el("div", "note", note));
+  return node;
+}
+
+function paintPulseInto(box) {
+  clear(box);
+  const data = state.pulse;
+  if (!data) {
+    box.append(el("div", "muted", "Measuring the service…"));
+    return;
+  }
+  const r = data.reading || {};
+  if (!data.available) {
+    box.append(el("div", "muted", data.detail || "No measurement available."));
+    box.append(el("div", "pulse-note", "refreshes every 5s" + (data.at ? " · checked " + ago(data.at) : "")));
+    return;
+  }
+  const tiles = el("div", "tiles pulse");
+  const errorRate = r.error_rate;
+  tiles.append(tile(
+    "error rate",
+    pct(errorRate),
+    (errorRate || 0) > 0.2 ? "bad" : "good",
+    (r.errors || 0) + " of " + (r.requests || 0) + " replayed"
+  ));
+  tiles.append(tile(
+    "p95",
+    r.p95_ms == null ? "—" : Math.round(r.p95_ms) + " ms",
+    (r.p95_ms || 0) > 500 ? "bad" : "",
+    "mean " + (r.mean_ms == null ? "—" : Math.round(r.mean_ms) + " ms")
+  ));
+  tiles.append(tile(
+    "requests",
+    r.requests == null ? "—" : String(r.requests),
+    "",
+    r.status_counts && Object.keys(r.status_counts).length
+      ? Object.entries(r.status_counts).map(([code, n]) => code + "×" + n).join(" ")
+      : "no status codes"
+  ));
+  box.append(tiles);
+  box.append(el("div", "pulse-note", (data.detail || "") + (data.at ? " · " + ago(data.at) : "")));
+  if (r.first_error_body) box.append(el("div", "pulse-note gh-bad", trunc(r.first_error_body, 240)));
+}
+
+function paintPulse() {
+  const box = document.getElementById("pulse-body");
+  if (box) paintPulseInto(box);
+  const chipNode = document.getElementById("pulse-chip");
+  if (!chipNode) return;
+  const data = state.pulse;
+  clear(chipNode);
+  chipNode.className = "chip" + (data && data.available ? " live" : "");
+  if (data && data.available) chipNode.append(el("span", "dot pulse"));
+  chipNode.append(el("span", null, !data ? "measuring" : data.available ? "live" : "no reading"));
+}
+
+function pulseCard(project) {
+  const right = el("div", "field-row");
+  const chipNode = el("span", "chip");
+  chipNode.id = "pulse-chip";
+  right.append(chipNode);
+  const card = section("Live pulse", right);
+  card.id = "pulse-card";
+  card.classList.add("half");
+  const body = el("div", "card-body");
+  body.id = "pulse-body";
+  card.append(body);
+  paintPulseInto(body);
+  const data = state.pulse;
+  clear(chipNode);
+  chipNode.className = "chip" + (data && data.available ? " live" : "");
+  if (data && data.available) chipNode.append(el("span", "dot pulse"));
+  chipNode.append(el("span", null, !data ? "measuring" : data.available ? "live" : "no reading"));
+  return card;
+}
+
+function stopPulse() {
+  clearTimeout(state.pulseTimer);
+  state.pulseTimer = null;
+  state.pulseFor = null;
+}
+
+function startPulse(slug) {
+  if (!slug || (state.pulseFor === slug && state.pulseTimer)) return;
+  stopPulse();
+  state.pulseFor = slug;
+  state.pulseTicks = 0;
+  const tick = async () => {
+    if (state.view !== "project" || state.project !== slug) {
+      stopPulse();
+      return;
+    }
+    if (!document.hidden) {
+      try {
+        const body = await api("/projects/" + encodeURIComponent(slug) + "/pulse");
+        if (state.project !== slug || state.view !== "project") return;
+        state.pulse = body;
+        state.pulseAt = Date.now();
+      } catch (err) {
+        state.pulse = { available: false, detail: err.message, reading: null, at: null };
+        state.pulseAt = Date.now();
+      }
+      paintPulse();
+    }
+    state.pulseTicks += 1;
+    if (state.pulseTicks % 3 === 0) refreshGithubQuietly(slug);
+    if (state.pulseFor === slug) state.pulseTimer = setTimeout(tick, 5000);
+  };
+  tick();
+}
+
+async function refreshGithubQuietly(slug) {
+  // Replacing the card under a focused field would eat what is being typed, and
+  // replacing the agent card would collapse the manifest someone opened.
+  if (state.githubEditing) return;
+  const card = document.getElementById("github-card");
+  if (card && card.contains(document.activeElement)) return;
+  try {
+    const fresh = await api("/projects/" + encodeURIComponent(slug) + "/github");
+    if (state.project !== slug || state.view !== "project" || state.githubEditing) return;
+    const before = JSON.stringify([
+      state.github && state.github.repo,
+      state.github && state.github.has_token,
+      state.github && state.github.check_detail,
+      state.github && (state.github.commits || []).map((c) => c.sha),
+    ]);
+    const after = JSON.stringify([
+      fresh.repo,
+      fresh.has_token,
+      fresh.check_detail,
+      (fresh.commits || []).map((c) => c.sha),
+    ]);
+    state.github = fresh;
+    if (before !== after) refreshIntegrationCards("github-card");
+  } catch (_) {
+    // A quiet refresh is allowed to fail quietly; the pulse card reports the API.
+  }
+}
+
+// -- github -------------------------------------------------------------------
+
+function githubFormState(conn) {
+  if (state.githubForm) return state.githubForm;
+  state.githubForm = {
+    repo: (conn && conn.repo) || "",
+    branch: (conn && conn.branch) || "main",
+    workflow: (conn && conn.workflow) || "",
+    token: "",
+    secret: "",
+    dispatch: !conn || conn.dispatch !== false,
+  };
+  return state.githubForm;
+}
+
+function field(label, opts) {
+  const wrap = el("label", "field" + (opts.full ? " full" : ""));
+  wrap.append(el("span", null, label));
+  const input = el("input");
+  input.type = opts.type || "text";
+  input.name = opts.name;
+  input.autocomplete = "off";
+  input.spellcheck = false;
+  if (opts.value) input.value = opts.value;
+  if (opts.placeholder) input.placeholder = opts.placeholder;
+  if (opts.required) input.required = true;
+  wrap.append(input);
+  if (opts.hint) wrap.append(el("span", "hintline", opts.hint));
+  return wrap;
+}
+
+function githubSummary(project, conn) {
+  const box = el("div");
+  const kv = el("dl", "kv");
+  kvRow(kv, "repository", mono(conn.repo));
+  kvRow(kv, "branch", mono(conn.branch));
+  kvRow(kv, "on push", conn.dispatch && conn.workflow
+    ? "record the commit, then start " + conn.workflow
+    : "record the commit only");
+  const hook = el("span");
+  hook.append(mono(conn.webhook_url));
+  const copyHook = iconButton("copy", "Copy the webhook URL");
+  copyHook.addEventListener("click", () => copy(conn.webhook_url, "webhook URL"));
+  hook.append(" ", copyHook);
+  kvRow(kv, "webhook", hook);
+  kvRow(kv, "events", mono((conn.webhook_events || ["push"]).join(", ")));
+  kvRow(
+    kv,
+    "signature",
+    conn.verified
+      ? el("span", "gh-ok", "X-Hub-Signature-256 verified with this connection's secret")
+      : el("span", "gh-warn", "no secret: pushes are accepted unverified")
+  );
+  kvRow(
+    kv,
+    "token",
+    conn.has_token
+      ? "stored (write-only)"
+      : el("span", "gh-warn", "none — pushes are recorded, no workflow is started")
+  );
+  if (conn.checked_at) {
+    const check = el("span");
+    const ok = String(conn.check_detail || "").startsWith("ok");
+    check.append(el("span", ok ? "gh-ok" : "gh-bad", conn.check_detail || "no detail"));
+    check.append(el("span", "faint", " · " + ago(conn.checked_at)));
+    kvRow(kv, "last test", check);
+  }
+  box.append(kv);
+
+  const actions = el("div", "gh-actions");
+  const test = el("button", "btn", "Test connection");
+  test.type = "button";
+  test.title = "Read the repository with the stored token";
+  test.addEventListener("click", () => testGithub(project, test));
+  actions.append(test);
+
+  const edit = el("button", "btn btn-ghost", "Edit");
+  edit.type = "button";
+  edit.addEventListener("click", () => {
+    state.githubEditing = true;
+    state.githubForm = null;
+    refreshIntegrationCards();
+  });
+  actions.append(edit);
+
+  if (conn.has_token || conn.verified) {
+    const clear = el("button", "btn btn-ghost", "Clear credentials");
+    clear.type = "button";
+    clear.title = "Remove the stored token and webhook secret";
+    clear.addEventListener("click", () => {
+      if (!window.confirm("Remove the stored token and webhook secret for " + project.id + "?")) return;
+      saveGithub(project, { repo: conn.repo, branch: conn.branch, workflow: conn.workflow, dispatch: conn.dispatch, token: "", secret: "" }, null);
+    });
+    actions.append(clear);
+  }
+
+  const off = el("button", "btn btn-ghost", "Disconnect");
+  off.type = "button";
+  off.addEventListener("click", () => disconnectGithub(project, conn));
+  actions.append(off);
+  box.append(actions);
+
+  box.append(el(
+    "div",
+    "card-note",
+    "GitHub → repository → Settings → Webhooks → Add webhook. Payload URL above, content type application/json, event 'push' (GitHub sends 'ping' when you save), and the same secret."
+  ));
+  return box;
+}
+
+function githubForm(project, conn) {
+  const f = githubFormState(conn);
+  const form = el("form", "gh-form");
+  form.addEventListener("input", (event) => {
+    const name = event.target.name;
+    if (!name) return;
+    if (name === "dispatch") f.dispatch = event.target.checked;
+    else f[name] = event.target.value;
+  });
+
+  form.append(field("Repository", {
+    name: "repo", value: f.repo, placeholder: "acme/orders-api", required: true, full: true,
+    hint: "owner/name, a clone URL or an SSH remote all normalise to the same repository.",
+  }));
+  form.append(field("Branch", { name: "branch", value: f.branch, placeholder: "main" }));
+  form.append(field("Workflow file", {
+    name: "workflow", value: f.workflow, placeholder: "deploy.yml (blank = record only)",
+  }));
+  form.append(field(conn && conn.has_token ? "Replace access token" : "Access token", {
+    name: "token", type: "password",
+    placeholder: conn && conn.has_token ? "stored — leave blank to keep" : "ghp_… (repo + workflow scope)",
+    hint: "Write-only: stored on the server, never sent back to this page.",
+  }));
+  form.append(field("Webhook secret", {
+    name: "secret", type: "password",
+    placeholder: conn && conn.verified ? "stored — leave blank to keep" : "optional shared secret",
+    hint: "Verifies X-Hub-Signature-256. Blank uses the install default.",
+  }));
+
+  const row = el("label", "switch full");
+  const box = el("input");
+  box.type = "checkbox";
+  box.name = "dispatch";
+  box.checked = f.dispatch;
+  row.append(box);
+  row.append(el("span", null, "Start the workflow on push (workflow_dispatch)"));
+  form.append(row);
+
+  const actions = el("div", "gh-actions full");
+  const save = el("button", "btn primary", conn && conn.connected ? "Save connection" : "Connect repository");
+  save.type = "submit";
+  actions.append(save);
+  if (state.githubEditing) {
+    const cancel = el("button", "btn btn-ghost", "Cancel");
+    cancel.type = "button";
+    cancel.addEventListener("click", () => {
+      state.githubEditing = false;
+      state.githubForm = null;
+      refreshIntegrationCards();
+    });
+    actions.append(cancel);
+  }
+  form.append(actions);
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const payload = {
+      repo: String(f.repo || "").trim(),
+      branch: String(f.branch || "").trim() || "main",
+      workflow: String(f.workflow || "").trim(),
+      dispatch: Boolean(f.dispatch),
+    };
+    // Tri-state credentials: an empty box means "keep what is stored", which is
+    // the only thing this page can mean — it never received the value.
+    const token = String(f.token || "").trim();
+    const secret = String(f.secret || "").trim();
+    if (token) payload.token = token;
+    if (secret) payload.secret = secret;
+    saveGithub(project, payload, save);
+  });
+  return form;
+}
+
+async function saveGithub(project, payload, submit) {
+  if (submit) {
+    submit.disabled = true;
+    submit.textContent = "Saving…";
+  }
+  try {
+    const saved = await putJSON("/projects/" + encodeURIComponent(project.id) + "/github", payload);
+    state.github = saved;
+    state.githubEditing = false;
+    state.githubForm = null;
+    toast("GitHub connected: " + saved.repo, "ok");
+    refreshIntegrationCards();
+  } catch (err) {
+    toast(err.message, "bad");
+    if (submit) {
+      submit.disabled = false;
+      submit.textContent = "Save connection";
+    }
+  }
+}
+
+async function testGithub(project, button) {
+  const label = button.textContent;
+  button.disabled = true;
+  button.textContent = "Testing…";
+  try {
+    const result = await post("/projects/" + encodeURIComponent(project.id) + "/github/test");
+    state.github = await api("/projects/" + encodeURIComponent(project.id) + "/github");
+    toast((result.ok ? "github ok: " : "github problem: ") + result.detail, result.ok ? "ok" : "bad");
+    refreshIntegrationCards();
+  } catch (err) {
+    toast(err.message, "bad");
+    button.disabled = false;
+    button.textContent = label;
+  }
+}
+
+async function disconnectGithub(project, conn) {
+  if (!window.confirm("Disconnect " + (conn.repo || "this repository") + " from " + project.id + "?")) return;
+  try {
+    await del("/projects/" + encodeURIComponent(project.id) + "/github");
+    state.github = { connected: false, project_id: project.id, repo: "", branch: "" };
+    state.githubEditing = false;
+    state.githubForm = null;
+    toast("repository disconnected from " + project.id, "ok");
+    refreshIntegrationCards();
+  } catch (err) {
+    toast(err.message, "bad");
+  }
+}
+
+function commitsBlock(conn) {
+  const wrap = el("div");
+  const head = el("div", "card-head");
+  head.append(el("h3", null, "Recent pushes"));
+  const right = el("div", "right");
+  right.append(chip(conn.commits.length + " recorded"));
+  head.append(right);
+  wrap.append(head);
+
+  if (!conn.commits.length) {
+    wrap.append(el(
+      "div",
+      "card-foot",
+      "No pushes recorded yet. Push to " + conn.branch + " and the commit appears here within 15 s."
+    ));
+    return wrap;
+  }
+
+  const list = el("div", "commits");
+  for (const commit of conn.commits) {
+    const row = el("div", "commit");
+    const sha = el(commit.url ? "a" : "span", "sha", commit.short);
+    if (commit.url) {
+      sha.href = commit.url;
+      sha.target = "_blank";
+      sha.rel = "noopener";
+      sha.title = commit.sha;
+    }
+    row.append(sha);
+    const main = el("div", "msg");
+    main.append(el("div", null, commit.message || "(no message)"));
+    main.append(el("div", "meta", [
+      commit.author || "unknown author",
+      (commit.ref || "").replace("refs/heads/", ""),
+    ].filter(Boolean).join(" · ")));
+    row.append(main);
+    const when = el("span", "meta", ago(commit.received_at));
+    when.dataset.ago = commit.received_at;
+    row.append(when);
+    list.append(row);
+  }
+  wrap.append(list);
+  return wrap;
+}
+
+function githubCard(project) {
+  const conn = state.github;
+  const connected = Boolean(conn && conn.connected);
+  const right = el("div", "field-row");
+  right.append(connected ? badge("connected", "ok") : badge("not connected", "dim"));
+  if (connected && conn.has_token) right.append(badge("token", "info"));
+  const card = section("GitHub", right);
+  card.id = "github-card";
+
+  const body = el("div", "card-body");
+  if (!conn && !state.githubEditing) {
+    body.append(el("div", "muted", "Reading the connection…"));
+  } else if (!connected || state.githubEditing) {
+    body.append(githubForm(project, conn));
+  } else {
+    body.append(githubSummary(project, conn));
+  }
+  card.append(body);
+  if (connected && !state.githubEditing) card.append(commitsBlock(conn));
+  return card;
+}
+
+// -- agent --------------------------------------------------------------------
+
+function download(name, text) {
+  const blob = new Blob([text], { type: "text/yaml;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = el("a");
+  a.href = url;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 3000);
+  toast("downloaded " + name, "ok");
+}
+
+function agentCard(project) {
+  const data = state.agent;
+  const right = el("div", "field-row");
+  if (data) {
+    right.append(badge(data.alerts.length + " alerts", "info"));
+    right.append(badge(data.probe ? "probe included" : "no probe", data.probe ? "ok" : "warn"));
+    const copyBtn = el("button", "btn btn-ghost", "Copy");
+    copyBtn.type = "button";
+    copyBtn.addEventListener("click", () => copy(data.manifest, "agent manifest"));
+    const dl = el("button", "btn btn-ghost", "Download");
+    dl.type = "button";
+    dl.addEventListener("click", () => download(data.filename, data.manifest));
+    right.append(copyBtn, dl);
+  }
+  const card = section("Agent for this deployment", right);
+  card.id = "agent-card";
+  if (!data) {
+    card.append(el("div", "card-body muted", "Generating from the project…"));
+    return card;
+  }
+
+  const body = el("div", "card-body");
+  body.append(el(
+    "div",
+    "muted",
+    "Apply this to the cluster that runs " + data.service + " in " + data.namespace +
+      ". It installs the alerts that carry service=" + data.service + " and the probe this project measures with."
+  ));
+  const cmd = el("div", "cmdline");
+  cmd.append(mono("kubectl apply -f " + data.filename));
+  const copyCmd = iconButton("copy", "Copy the command");
+  copyCmd.addEventListener("click", () => copy("kubectl apply -f " + data.filename, "command"));
+  cmd.append(copyCmd);
+  body.append(cmd);
+
+  if (data.notes && data.notes.length) {
+    const notes = el("ul", "agent-notes");
+    for (const note of data.notes) notes.append(el("li", null, note));
+    body.append(notes);
+  }
+  card.append(body);
+
+  const details = el("details", "manifest-toggle");
+  const lines = data.manifest.split("\n").length;
+  details.append(el("summary", null, "Manifest · " + data.filename + " · " + lines + " lines"));
+  const pre = el("pre", "manifest");
+  pre.textContent = data.manifest;
+  details.append(pre);
+  card.append(details);
+  return card;
 }
 
 async function loadProjects() {
@@ -1943,6 +2644,7 @@ function switchProject(slug) {
   state.detail = null;
   state.signature = "";
   state.checks = null;
+  resetIntegrations();
   renderProjectBar();
   renderList();
   syncHash();
@@ -1955,6 +2657,7 @@ function showProject(slug) {
   state.selected = null;
   state.detail = null;
   state.signature = "";
+  resetIntegrations();
   document.body.classList.add("detail-open");
   renderProjectBar();
   renderList();
@@ -2281,6 +2984,9 @@ function select(id, { push } = { push: true }) {
   state.view = "incidents";
   state.tab = "overview";
   state.signature = "";
+  // Leaving the project page: its pulse must stop with it, not keep probing a
+  // service nobody is looking at.
+  stopPulse();
   if (push !== false) syncHash();
   document.body.classList.add("detail-open");
   renderList();
@@ -2408,6 +3114,7 @@ window.addEventListener("hashchange", () => {
     state.project = next.project;
     state.signature = "";
     state.checks = null;
+    resetIntegrations();
     renderProjectBar();
   }
   if (next.incident) {
@@ -2418,9 +3125,11 @@ window.addEventListener("hashchange", () => {
     state.view = "project";
     state.selected = null;
     state.signature = "";
+    resetIntegrations();
     projectPage();
     renderList();
   } else if (!next.project && !next.incident) {
+    stopPulse();
     state.view = "incidents";
     state.selected = null;
     state.detail = null;
