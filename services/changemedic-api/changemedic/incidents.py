@@ -9,6 +9,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .models import Incident, StageEvent, utcnow
+from .telemetry import STAGE_NAMES as METRIC_STAGE_NAMES
+from .telemetry import STAGES as STAGE_METRIC
 
 STAGES: list[tuple[int, str]] = [
     (1, "trigger"),
@@ -95,6 +97,15 @@ def set_stage(
             row.started_at = row.finished_at
     db.add(row)
     db.commit()
+    if status in ("done", "failed", "skipped") and row.started_at and row.finished_at:
+        started = row.started_at
+        finished = row.finished_at
+        if started.tzinfo is None:
+            started = started.replace(tzinfo=UTC)
+        if finished.tzinfo is None:
+            finished = finished.replace(tzinfo=UTC)
+        seconds = (finished - started).total_seconds()
+        STAGE_METRIC.labels(METRIC_STAGE_NAMES.get(stage, str(stage))).observe(max(0, seconds))
 
 
 def find_recent_by_fingerprint(db: Session, fingerprint: str, minutes: int = 15) -> Incident | None:

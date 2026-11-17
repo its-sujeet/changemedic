@@ -49,6 +49,18 @@ class Settings(BaseSettings):
     github_secret: str = ""
     github_timeout: float = 10.0
 
+    # Access control. Off by default for a trusted single-user install; the
+    # Helm chart turns it on. Production deployments must also set a bootstrap
+    # admin password and a token encryption key.
+    auth_enabled: bool = False
+    admin_email: str = "admin@changemedic.local"
+    admin_password: str = ""
+    session_ttl_hours: int = 12
+    token_encryption_key: str = ""
+
+    # Optional Grafana base URL for the per-project dashboard link in the console.
+    grafana_url: str = ""
+
     policies_path: Path = Path("/etc/changemedic/policies.yaml")
     repro_image: str = "ghcr.io/its-sujeet/changemedic-payments-api:1.0.0"
     chart_ref: str = "deploy/charts/payments-api"

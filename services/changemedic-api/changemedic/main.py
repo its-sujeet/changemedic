@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -10,10 +11,11 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from prometheus_client import make_asgi_app
 
+from . import telemetry
 from .config import get_settings
 from .db import SessionLocal, init_db
 from .projects import ensure_default_project
-from .routers import health, incidents, integrations, projects, webhooks
+from .routers import auth, health, incidents, integrations, projects, webhooks
 
 logging.basicConfig(
     level=logging.INFO,
@@ -54,7 +56,24 @@ def create_app() -> FastAPI:
         description="Deployment-aware incident investigation and recovery",
         lifespan=lifespan,
     )
+    @app.middleware("http")
+    async def observe_requests(request, call_next):
+        started = time.perf_counter()
+        status_code = 500
+        try:
+            response = await call_next(request)
+            status_code = response.status_code
+            return response
+        finally:
+            route = request.scope.get("route")
+            path = getattr(route, "path", None) or "unmatched"
+            telemetry.HTTP_REQUESTS.labels(request.method, path, str(status_code)).inc()
+            telemetry.HTTP_LATENCY.labels(request.method, path).observe(
+                time.perf_counter() - started
+            )
+
     app.include_router(health.router)
+    app.include_router(auth.router)
     app.include_router(webhooks.router)
     app.include_router(projects.router)
     app.include_router(integrations.router)
@@ -77,6 +96,8 @@ def create_app() -> FastAPI:
             "service": "changemedic",
             "version": settings.version,
             "mode": settings.mode,
+            "auth_enabled": settings.auth_enabled,
+            "grafana_url": settings.grafana_url,
             "docs": "/docs",
             "endpoints": [
                 "/healthz",

@@ -186,6 +186,51 @@ class ProjectCheck(BaseModel):
     checks: list[dict[str, Any]] = Field(default_factory=list)
 
 
+# --- access control -----------------------------------------------------------
+
+
+class LoginIn(BaseModel):
+    email: str
+    password: str
+
+
+class SignupIn(BaseModel):
+    token: str
+    email: str
+    password: str
+
+
+class InviteIn(BaseModel):
+    email: str
+    role: str = "client"
+    project_ids: list[str] = Field(default_factory=list)
+    ttl_hours: int = 168
+
+
+class UserOut(BaseModel):
+    id: int
+    email: str
+    role: str
+    is_active: bool
+    projects: list[str] = Field(default_factory=list)
+
+
+class InviteOut(BaseModel):
+    token: str
+    email: str
+    role: str
+    project_ids: list[str]
+    expires_at: str
+    url: str
+
+
+class MeOut(BaseModel):
+    authenticated: bool = False
+    auth_enabled: bool = False
+    user: UserOut | None = None
+    csrf_token: str | None = None
+
+
 class GitHubIn(BaseModel):
     """A repository connection as the console sends it.
 

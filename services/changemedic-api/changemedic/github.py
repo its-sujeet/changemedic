@@ -28,6 +28,7 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from . import crypto
 from .config import get_settings
 from .models import Commit, GitHubConnection
 
@@ -121,7 +122,7 @@ def connections_for_repo(db: Session, repo: str) -> list[GitHubConnection]:
 
 
 def secret_for(conn: GitHubConnection) -> str:
-    return conn.secret or get_settings().github_secret
+    return crypto.decrypt(conn.secret) or get_settings().github_secret
 
 
 def out(conn: GitHubConnection) -> dict[str, Any]:
@@ -221,7 +222,7 @@ def check(conn: GitHubConnection) -> tuple[bool, str]:
     "can dispatch" — the message says which of the two it proved.
     """
     try:
-        response = _request("GET", f"/repos/{conn.repo}", conn.token)
+        response = _request("GET", f"/repos/{conn.repo}", crypto.decrypt(conn.token))
     except Exception as exc:  # noqa: BLE001 - a network error is a result
         return False, f"{type(exc).__name__}: {exc}"
     if response.status_code == 401:
@@ -250,7 +251,8 @@ def check(conn: GitHubConnection) -> tuple[bool, str]:
 
 def dispatch(conn: GitHubConnection, ref: str) -> tuple[bool, str]:
     """Start the deploy workflow for this push. 204 is success for this call."""
-    if not conn.token:
+    token = crypto.decrypt(conn.token)
+    if not token:
         return False, "no token stored: GitHub cannot be asked to start a workflow"
     if not conn.workflow:
         return False, "no workflow configured"
@@ -258,7 +260,7 @@ def dispatch(conn: GitHubConnection, ref: str) -> tuple[bool, str]:
         response = _request(
             "POST",
             f"/repos/{conn.repo}/actions/workflows/{conn.workflow}/dispatches",
-            conn.token,
+            token,
             {"ref": ref},
         )
     except Exception as exc:  # noqa: BLE001

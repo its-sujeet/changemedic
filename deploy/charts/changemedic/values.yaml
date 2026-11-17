@@ -73,6 +73,24 @@ policies:
       action: rollback_release
       autonomy: approve
 
+# Production: enable auth and point existingSecret at a Secret holding
+# admin-password and token-encryption-key. Without a secret the local fallback
+# key is written to the data directory and the bootstrap password is logged.
+auth:
+  enabled: false
+  existingSecret: ""
+  adminEmail: admin@changemedic.local
+
+# Base URL used by the console's "Grafana" link (empty hides the link).
+grafana:
+  url: ""
+
+monitoring:
+  serviceMonitor:
+    enabled: false
+    interval: 30s
+    labels: {}
+
 service:
   type: ClusterIP
   port: 80

@@ -69,6 +69,26 @@ spec:
               value: {{ .Values.metrics.source | quote }}
             - name: CM_EXTERNAL_URL
               value: {{ .Values.externalUrl | quote }}
+            - name: CM_GRAFANA_URL
+              value: {{ .Values.grafana.url | quote }}
+            {{- if .Values.auth.enabled }}
+            - name: CM_AUTH_ENABLED
+              value: "true"
+            - name: CM_ADMIN_EMAIL
+              value: {{ .Values.auth.adminEmail | quote }}
+            {{- if .Values.auth.existingSecret }}
+            - name: CM_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.auth.existingSecret }}
+                  key: admin-password
+            - name: CM_TOKEN_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.auth.existingSecret }}
+                  key: token-encryption-key
+            {{- end }}
+            {{- end }}
             - name: CM_DATA_DIR
               value: /data
             - name: CM_POLICIES_PATH

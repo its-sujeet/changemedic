@@ -477,6 +477,39 @@ Observed after the change:
 | cluster recovery | the Minikube node was OOM-killed during the final image build; it was rebuilt with the documented `minikube delete`/`start` path, the three images were reloaded, both charts reinstalled and both projects re-registered. The final `:8082` console shows the new cards with zero console errors |
 | `scripts/install.sh --extra-namespace orders` | first run failed with "namespaces orders not found" — the chart renders a Role there before the namespace exists. Extra namespaces are now created up front; the rerun installed cleanly |
 
+## P11 — production surface: access control, history and EC2 run (done)
+
+What the previous phase lacked for a real handover: anyone reaching the console
+could see everything, credentials were stored in clear text, commit history was
+a five-row list, and there were no metrics for ChangeMedic itself.
+
+- **Auth** (`auth.py`, `routers/auth.py`): password hashing, server-side
+  sessions, HttpOnly cookie + CSRF, login rate limiting, invite-only signup,
+  admin/client roles, project membership, disable flag, audit log. Off by
+  default for a trusted install; the chart sets it on with a Secret.
+- **Encryption** (`crypto.py`): GitHub token and webhook secret are Fernet
+  encrypted at rest and decrypted only when calling GitHub.
+- **Commit history**: `/projects/{slug}/commits` now links each push to ledger
+  deployments with the same SHA and to incidents in the surrounding window;
+  the console has a dedicated, searchable history view with branch filtering.
+- **Telemetry**: `cm_*` metrics for HTTP, incidents, stages, remediations,
+  webhooks, deploys and pulses; a `ServiceMonitor` option; admin and client
+  Grafana dashboards; console link driven by `grafana.url`.
+- **Chart**: `auth.*`, `grafana.url`, `monitoring.serviceMonitor.*`.
+
+Observed on a low-cost EC2 host (not EKS), 2026-11-17:
+
+| Check | Result |
+|---|---|
+| Host | `t3.large`, Ubuntu 24.04, ap-south-1, instance `i-00981e51966943b2e`, public IP `13.204.70.175`; k3s v1.37.2+k3s1 + kubectl installed from user data; single node Ready |
+| Images | built on the instance (source copied as 160 KB tar) and imported into k3s containerd; no registry/ECR permissions needed |
+| Install | `./scripts/install.sh --kubeconfig … --extra-namespace orders` → changemedic 1/1, payments-api 1/1, orders-api 1/1, PVC bound to `local-path` |
+| Auth in cluster | Secret `changemedic-auth`, `auth.enabled=true`; `/auth/me` → `authenticated:false`, admin login → cookie + CSRF; console shows sign-in screen first |
+| Console | after login: Get set up, Right now, GitHub, agent, admin **Access** card, operator cards; zero browser console errors |
+| Live pulse | payments-api/demo: 20/20 requests, 0 failures, p95 46 ms |
+| Commit history | signed-free push recorded, dedicated history view shows SHA/message/author/branch and linked deploy/incident badges |
+| Cost note | one t3.large is far cheaper than an EKS control plane; EKS/ECR IAM calls remain denied for this AWS identity |
+
 ## Remaining work
 
 1. ~~Demo script~~ — `docs/demo.md`.

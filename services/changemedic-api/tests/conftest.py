@@ -11,6 +11,9 @@ _TMP = Path(tempfile.mkdtemp(prefix="cm-test-"))
 os.environ["CM_DATA_DIR"] = str(_TMP)
 os.environ["CM_DATABASE_URL"] = f"sqlite:///{_TMP / 'test.db'}"
 os.environ["CM_MODE"] = "assist"
+# The existing suite exercises the API as a trusted client. Auth behaviour is
+# covered in test_auth.py, which enables it explicitly.
+os.environ["CM_AUTH_ENABLED"] = "false"
 
 
 @pytest.fixture(autouse=True)

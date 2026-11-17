@@ -176,6 +176,35 @@ jumps to the card that does the work, so "why is this not monitored yet" has one
 answer on one screen. Operator material (wiring, setup check, policy,
 `policies.yaml`) sits below it, under an **Operator details** label.
 
+### Access control and production mode
+
+By default an install is trusted and single-user (`CM_AUTH_ENABLED=false`). For a
+real deployment, enable auth and point the chart at a Secret containing the
+bootstrap password and a token encryption key:
+
+```bash
+kubectl -n changemedic create secret generic changemedic-auth \
+  --from-literal=admin-password='<strong-password>' \
+  --from-literal=token-encryption-key="$(openssl rand -base64 32)"
+
+helm upgrade changemedic deploy/charts/changemedic -n changemedic \
+  --set auth.enabled=true --set auth.existingSecret=changemedic-auth \
+  --set grafana.url=http://grafana.example.com
+```
+
+The console then opens on a sign-in screen. Sign-up is **invite-only**: an admin
+creates an invite tied to an email and a set of project slugs; a client who redeems
+it sees only those projects, their commits, incidents and remediation history.
+Sessions are server-side (hashed token, HttpOnly cookie, CSRF header on writes),
+and the stored GitHub token and webhook secret are encrypted at rest with the
+key above. Webhooks remain signature-authenticated and do not need a session.
+
+`GET /metrics` exposes both the default process metrics and ChangeMedic's own
+`cm_*` counters (HTTP requests/latency, incidents, pipeline stages, remediations,
+webhooks, deploys, pulse probes). Set `monitoring.serviceMonitor.enabled=true`
+to have Prometheus scrape it; `deploy/monitoring/changemedic-admin.json` and the
+updated `grafana-dashboard.json` are the admin and client dashboards.
+
 ## Any-cluster install
 
 ChangeMedic has no Minikube-specific dependency. On EKS, k3s, or any cluster

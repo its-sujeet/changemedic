@@ -12,6 +12,7 @@ from fastapi.responses import PlainTextResponse, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .. import auth
 from ..config import get_settings
 from ..db import get_db
 from ..incidents import create_incident
@@ -23,23 +24,32 @@ from ..pipeline import (
     remediate_incident,
     reproduce_incident,
 )
-from ..projects import ProjectError, ensure_for_event, get_project
+from ..projects import ProjectError, ensure_for_event
 from ..report import render_markdown
 from ..reproduce import reproduction_namespace
 from ..schemas import DeploymentOut, IncidentCreate, IncidentDetail, IncidentOut, StageOut
+from ..telemetry import INCIDENTS, REMEDIATIONS
 
-router = APIRouter(prefix="/incidents", tags=["incidents"])
+router = APIRouter(
+    prefix="/incidents",
+    tags=["incidents"],
+    dependencies=[Depends(auth.get_actor), Depends(auth.csrf_guard)],
+)
 
 
-def _get(db: Session, incident_id: str) -> Incident:
+def _get(db: Session, incident_id: str, actor: auth.Actor) -> Incident:
     incident = db.get(Incident, incident_id)
-    if incident is None:
+    if incident is None or (
+        not actor.is_admin
+        and incident.project_id not in auth.visible_project_ids(db, actor)
+    ):
         raise HTTPException(status_code=404, detail="incident not found")
     return incident
 
 
 @router.get("", response_model=list[IncidentOut])
 def list_incidents(
+    actor: auth.Actor = Depends(auth.get_actor),
     db: Session = Depends(get_db),
     limit: int = Query(default=50, ge=1, le=500),
     status_filter: str | None = Query(default=None, alias="status"),
@@ -50,13 +60,15 @@ def list_incidents(
         stmt = stmt.where(Incident.status == status_filter)
     if project:
         stmt = stmt.where(Incident.project_id == project)
-    return list(db.scalars(stmt))
+    visible = auth.visible_project_ids(db, actor)
+    return [row for row in db.scalars(stmt) if row.project_id in visible]
 
 
 @router.post("", response_model=IncidentOut, status_code=201)
 def create(
     payload: IncidentCreate,
     background: BackgroundTasks,
+    actor: auth.Actor = Depends(auth.get_actor),
     db: Session = Depends(get_db),
 ) -> Incident:
     settings = get_settings()
@@ -64,16 +76,16 @@ def create(
     namespace = payload.namespace or settings.watched_namespace
 
     if payload.project.strip():
-        project = get_project(db, payload.project)
-        if project is None:
-            raise HTTPException(
-                status_code=404, detail=f"project '{payload.project}' is not registered"
-            )
+        project = auth.assert_project(db, actor, payload.project)
     else:
         try:
             project = ensure_for_event(db, service=service, namespace=namespace)
         except ProjectError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if not actor.is_admin:
+            raise HTTPException(
+                status_code=422, detail="name a project you are a member of"
+            )
 
     incident = create_incident(
         db,
@@ -84,13 +96,18 @@ def create(
         severity=payload.severity,
         trigger_source=payload.trigger_source,
     )
+    INCIDENTS.labels(incident.project_id, incident.severity, incident.trigger_source).inc()
     background.add_task(investigate_incident, incident.id)
     return incident
 
 
 @router.get("/{incident_id}", response_model=IncidentDetail)
-def detail(incident_id: str, db: Session = Depends(get_db)) -> IncidentDetail:
-    incident = _get(db, incident_id)
+def detail(
+    incident_id: str,
+    actor: auth.Actor = Depends(auth.get_actor),
+    db: Session = Depends(get_db),
+) -> IncidentDetail:
+    incident = _get(db, incident_id, actor)
     stages = list(
         db.scalars(
             select(StageEvent)
@@ -114,8 +131,12 @@ def detail(incident_id: str, db: Session = Depends(get_db)) -> IncidentDetail:
 
 
 @router.get("/{incident_id}/timeline", response_model=list[StageOut])
-def timeline(incident_id: str, db: Session = Depends(get_db)) -> list[StageEvent]:
-    incident = _get(db, incident_id)
+def timeline(
+    incident_id: str,
+    actor: auth.Actor = Depends(auth.get_actor),
+    db: Session = Depends(get_db),
+) -> list[StageEvent]:
+    incident = _get(db, incident_id, actor)
     return list(
         db.scalars(
             select(StageEvent)
@@ -126,8 +147,12 @@ def timeline(incident_id: str, db: Session = Depends(get_db)) -> list[StageEvent
 
 
 @router.get("/{incident_id}/capsule")
-def capsule(incident_id: str, db: Session = Depends(get_db)) -> dict:
-    incident = _get(db, incident_id)
+def capsule(
+    incident_id: str,
+    actor: auth.Actor = Depends(auth.get_actor),
+    db: Session = Depends(get_db),
+) -> dict:
+    incident = _get(db, incident_id, actor)
     if not incident.capsule_path:
         raise HTTPException(status_code=404, detail="capsule not built yet")
     path = Path(incident.capsule_path) / "capsule.json"
@@ -140,12 +165,14 @@ def capsule(incident_id: str, db: Session = Depends(get_db)) -> dict:
 def remediate_now(
     incident_id: str,
     background: BackgroundTasks,
+    actor: auth.Actor = Depends(auth.get_actor),
     db: Session = Depends(get_db),
 ) -> dict:
     """Plan from policy and act if the policy allows it without a human."""
-    incident = _get(db, incident_id)
+    incident = _get(db, incident_id, actor)
     if not incident.fault_class:
         raise HTTPException(status_code=409, detail="incident has no fault class yet")
+    REMEDIATIONS.labels(incident.project_id, "policy", "queued").inc()
     background.add_task(remediate_incident, incident.id)
     return {"incident_id": incident.id, "status": "remediation_queued"}
 
@@ -154,23 +181,29 @@ def remediate_now(
 def apply_proposal(
     incident_id: str,
     background: BackgroundTasks,
+    actor: auth.Actor = Depends(auth.get_actor),
     db: Session = Depends(get_db),
 ) -> dict:
     """A human approved the proposal recorded by stage 7."""
-    incident = _get(db, incident_id)
+    incident = _get(db, incident_id, actor)
     if incident.status not in ("awaiting_approval", "verification_failed", "reproduced"):
         raise HTTPException(
             status_code=409,
             detail=f"nothing to approve in status '{incident.status}'",
         )
+    REMEDIATIONS.labels(incident.project_id, "approved", "queued").inc()
     background.add_task(remediate_incident, incident.id, approved=True)
     return {"incident_id": incident.id, "status": "remediation_queued", "approved": True}
 
 
 @router.get("/{incident_id}/report")
-def report(incident_id: str, db: Session = Depends(get_db)) -> PlainTextResponse:
+def report(
+    incident_id: str,
+    actor: auth.Actor = Depends(auth.get_actor),
+    db: Session = Depends(get_db),
+) -> PlainTextResponse:
     """The capsule as Markdown — the same view CI and the UI show."""
-    incident = _get(db, incident_id)
+    incident = _get(db, incident_id, actor)
     if not incident.capsule_path:
         raise HTTPException(status_code=404, detail="capsule not built yet")
     stages = list(
@@ -192,7 +225,11 @@ def report(incident_id: str, db: Session = Depends(get_db)) -> PlainTextResponse
 
 
 @router.get("/{incident_id}/capsule.tar.gz")
-def capsule_archive(incident_id: str, db: Session = Depends(get_db)) -> Response:
+def capsule_archive(
+    incident_id: str,
+    actor: auth.Actor = Depends(auth.get_actor),
+    db: Session = Depends(get_db),
+) -> Response:
     """The capsule as one file a reviewer can check offline.
 
     ``manifest.sha256`` travels inside the archive, so the recipient verifies the
@@ -200,7 +237,7 @@ def capsule_archive(incident_id: str, db: Session = Depends(get_db)) -> Response
     names are relative to the incident id and the archive is written from the
     files on disk only — nothing is recomputed at download time.
     """
-    incident = _get(db, incident_id)
+    incident = _get(db, incident_id, actor)
     if not incident.capsule_path:
         raise HTTPException(status_code=404, detail="capsule not built yet")
     root = Path(incident.capsule_path)
@@ -225,9 +262,10 @@ def capsule_archive(incident_id: str, db: Session = Depends(get_db)) -> Response
 def investigate_again(
     incident_id: str,
     background: BackgroundTasks,
+    actor: auth.Actor = Depends(auth.get_actor),
     db: Session = Depends(get_db),
 ) -> dict:
-    incident = _get(db, incident_id)
+    incident = _get(db, incident_id, actor)
     background.add_task(investigate_incident, incident.id)
     return {"incident_id": incident.id, "status": "investigation_queued"}
 
@@ -236,9 +274,10 @@ def investigate_again(
 def reproduce(
     incident_id: str,
     background: BackgroundTasks,
+    actor: auth.Actor = Depends(auth.get_actor),
     db: Session = Depends(get_db),
 ) -> dict:
-    incident = _get(db, incident_id)
+    incident = _get(db, incident_id, actor)
     if not incident.fault_class:
         raise HTTPException(
             status_code=409,

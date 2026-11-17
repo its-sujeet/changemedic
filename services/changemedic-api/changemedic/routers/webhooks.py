@@ -29,6 +29,7 @@ from ..ledger import record_deployment
 from ..pipeline import investigate_incident
 from ..projects import ProjectError, ensure_for_event, get_project
 from ..schemas import AlertmanagerPayload, DeployEvent, DeploymentOut
+from ..telemetry import DEPLOYMENTS, WEBHOOKS
 
 router = APIRouter(prefix="/webhooks", tags=["webhooks"])
 log = logging.getLogger("changemedic.webhooks")
@@ -63,6 +64,8 @@ def deploy(event: DeployEvent, db: Session = Depends(get_db)) -> DeploymentOut:
         deployment.helm_revision,
         deployment.commit_sha[:8],
     )
+    DEPLOYMENTS.labels(project.id, deployment.status).inc()
+    WEBHOOKS.labels("deploy", "ok").inc()
     return DeploymentOut.model_validate(deployment)
 
 
@@ -121,6 +124,8 @@ def alertmanager(
             project.id,
         )
 
+    WEBHOOKS.labels("alertmanager", "created").inc(len(created))
+    WEBHOOKS.labels("alertmanager", "deduped").inc(len(deduped))
     return {"created": created, "deduped": deduped, "firing": len(payload.alerts)}
 
 
@@ -162,6 +167,7 @@ async def github_push(request: Request, db: Session = Depends(get_db)) -> dict:
     connections = github.connections_for_repo(db, repo)
     if not connections:
         log.info("github push for %s ignored: no project connected", repo)
+        WEBHOOKS.labels("github", "ignored").inc()
         return {"repo": repo, "ignored": "no project is connected to this repository"}
 
     header = request.headers.get("x-hub-signature-256")
@@ -212,6 +218,8 @@ async def github_push(request: Request, db: Session = Depends(get_db)) -> dict:
         dispatched,
         skipped,
     )
+    WEBHOOKS.labels("github", "received").inc(len(received))
+    WEBHOOKS.labels("github", "error").inc(len(errors))
     return {
         "repo": repo,
         "ref": ref,

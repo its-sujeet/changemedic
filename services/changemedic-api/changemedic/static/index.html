@@ -463,6 +463,16 @@
   .pulse-verdict.good .dot { background: var(--ok); box-shadow: 0 0 0 4px rgba(69, 212, 131, .12); }
   .pulse-verdict.bad { color: var(--bad); }
   .pulse-verdict.bad .dot { background: var(--bad); box-shadow: 0 0 0 4px rgba(255, 107, 107, .14); }
+  .commit-search {
+    background: var(--panel); border: 1px solid var(--line-2); border-radius: 8px;
+    color: var(--fg); font: inherit; font-size: 12.5px; padding: 7px 10px; outline: 0;
+  }
+  .commit-search[type=search] { min-width: 240px; flex: 1; }
+  .commit-search:focus { border-color: var(--accent); }
+  .history-row { grid-template-columns: 88px minmax(0, 1fr) auto; padding-top: 11px; padding-bottom: 11px; }
+  .history-row .c-msg { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .history-row .meta { white-space: normal; }
+  .c-badges { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
   .notice {
     margin-top: 10px; padding: 9px 11px; border-radius: 9px;
     border: 1px solid rgba(245, 184, 61, .35); background: rgba(245, 184, 61, .07);
@@ -551,6 +561,32 @@
   .commit .meta { color: var(--faint); font-size: 11px; white-space: nowrap; }
   .pulse-note { margin-top: 10px; color: var(--faint); font-size: 11.5px; overflow-wrap: anywhere; }
   .tiles.pulse { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+  /* ---------- sign in ---------- */
+  .auth-screen {
+    position: fixed; inset: 0; z-index: 70; display: grid; place-items: center;
+    padding: 20px; background: rgba(4, 7, 11, .88); backdrop-filter: blur(5px);
+  }
+  .auth-screen[hidden] { display: none; }
+  .auth-card {
+    width: min(390px, 100%); background: var(--panel); border: 1px solid var(--line-2);
+    border-radius: 14px; box-shadow: 0 30px 80px -30px #000; padding: 22px 22px 18px;
+  }
+  .auth-brand { display: flex; align-items: center; gap: 9px; font-weight: 650; font-size: 16px; }
+  .auth-brand .brand-mark { width: 26px; height: 26px; }
+  .auth-brand svg { width: 15px; height: 15px; }
+  .auth-tabs { display: flex; gap: 4px; margin: 18px 0 14px; border-bottom: 1px solid var(--line); }
+  .auth-tabs .tab { border-radius: 7px 7px 0 0; }
+  .auth-form { display: grid; gap: 11px; }
+  .auth-form[hidden] { display: none; }
+  .auth-form label { display: grid; gap: 5px; font-size: 11.5px; color: var(--dim); }
+  .auth-form input {
+    background: #0a1119; border: 1px solid var(--line-2); border-radius: 8px;
+    color: var(--fg); font: inherit; font-size: 12.5px; padding: 9px 10px; outline: 0;
+  }
+  .auth-form input:focus { border-color: var(--accent); }
+  .auth-form .btn { justify-content: center; margin-top: 3px; }
+  .auth-foot { margin-top: 15px; padding-top: 12px; border-top: 1px dashed var(--line); color: var(--faint); font-size: 11.5px; }
 
   /* ---------- modal ---------- */
   .modal {
@@ -644,10 +680,13 @@
   <button class="chip project" id="project-chip" type="button" hidden title="Open the project page"></button>
   <span class="spacer"></span>
   <div class="topbar-links">
+    <span class="chip" id="user-chip" hidden></span>
+    <a href="#" id="signout" hidden title="Sign out">sign out</a>
     <span class="chip" id="poll-chip"><span class="dot" id="poll-dot"></span><span id="polled">—</span></span>
     <span class="sep"></span>
     <a href="/docs" title="OpenAPI docs">api</a>
     <a href="/metrics" title="Prometheus metrics">metrics</a>
+    <a href="#" id="grafana-link" hidden title="Open Grafana">grafana</a>
     <a href="#" id="refresh" title="Refresh now (r)">refresh</a>
   </div>
 </header>
@@ -685,6 +724,28 @@
       </div>
     </div>
   </main>
+</div>
+
+<div class="auth-screen" id="login-screen" hidden>
+  <div class="auth-card">
+    <div class="auth-brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round"><path d="M3 12h4l2.5-6 4 12 2.5-6h5"/></svg></span> ChangeMedic</div>
+    <div class="auth-tabs">
+      <button class="tab on" id="auth-tab-login" type="button">Sign in</button>
+      <button class="tab" id="auth-tab-signup" type="button">Join with an invite</button>
+    </div>
+    <form id="login-form" class="auth-form">
+      <label>Email <input name="email" type="email" required autocomplete="username" placeholder="you@company.com"></label>
+      <label>Password <input name="password" type="password" required autocomplete="current-password" placeholder="••••••••"></label>
+      <button class="btn primary" type="submit">Sign in</button>
+    </form>
+    <form id="signup-form" class="auth-form" hidden>
+      <label>Invite token <input name="token" required autocomplete="off" placeholder="paste the token from your admin"></label>
+      <label>Email <input name="email" type="email" required autocomplete="username" placeholder="you@company.com"></label>
+      <label>Password <input name="password" type="password" required minlength="8" autocomplete="new-password" placeholder="at least 8 characters"></label>
+      <button class="btn primary" type="submit">Create account</button>
+    </form>
+    <div class="auth-foot">Access is invite-only. Ask an admin for a token if you are a client of a monitored service.</div>
+  </div>
 </div>
 
 <div class="modal" id="modal" hidden>
@@ -820,13 +881,26 @@ const state = {
   pulseFor: null,
   pulseTimer: null,
   pulseTicks: 0,
+  auth: { authenticated: false, auth_enabled: false, user: null, csrf: null },
+  commits: [],            // GET /projects/<slug>/commits for the history view
+  commitsFor: null,
+  commitsQuery: "",
+  commitsBranch: "all",
 };
 
 // ---------------------------------------------------------------------------
 // transport
 // ---------------------------------------------------------------------------
-async function api(path, options) {
+async function api(path, options = {}) {
+  const method = (options.method || "GET").toUpperCase();
+  if (state.auth.csrf && !["GET", "HEAD", "OPTIONS"].includes(method)) {
+    options = {
+      ...options,
+      headers: { ...(options.headers || {}), "X-CSRF-Token": state.auth.csrf },
+    };
+  }
   const resp = await fetch(path, options);
+  if (resp.status === 401 && !path.startsWith("/auth/")) showLogin();
   if (!resp.ok) {
     let message = path + " → " + resp.status;
     try {
@@ -1909,6 +1983,130 @@ function kvRow(list, key, value) {
   list.append(dd);
 }
 
+// -- access (admin) -----------------------------------------------------------
+
+function isAdmin() {
+  return Boolean(state.auth.user && state.auth.user.role === "admin");
+}
+
+function accessCard(users, invites, created) {
+  const card = section("Access", chip((users || []).length + " users · " + (invites || []).length + " invites"));
+  card.id = "access-card";
+  card.classList.add("half");
+  const body = el("div", "card-body");
+  body.append(el(
+    "p",
+    "card-lead",
+    "Clients sign up with an invite tied to their email and projects. They see only those projects; an admin sees everything."
+  ));
+
+  const form = el("form", "gh-form");
+  const email = field("Invite email", { name: "email", type: "email", placeholder: "dev@company.com", required: true, full: true });
+  const role = el("label", "field");
+  role.append(el("span", null, "Role"));
+  const roleInput = el("select");
+  roleInput.name = "role";
+  roleInput.append(el("option", null, "client"), el("option", null, "admin"));
+  role.append(roleInput);
+  const projects = field("Projects (comma-separated slugs)", {
+    name: "projects", placeholder: state.project || "payments-api-demo", value: state.project || "",
+  });
+  form.append(email, role, projects);
+  const send = el("button", "btn primary full", "Create invite");
+  send.type = "submit";
+  form.append(send);
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    send.disabled = true;
+    try {
+      const result = await postJSON("/auth/invites", {
+        email: form.email.value.trim(),
+        role: form.role.value,
+        project_ids: form.projects.value.split(",").map((s) => s.trim()).filter(Boolean),
+      });
+      toast("invite created for " + result.email, "ok");
+      loadAccess(result);
+    } catch (err) {
+      toast(err.message, "bad");
+    } finally {
+      send.disabled = false;
+    }
+  });
+  body.append(form);
+
+  if (created) {
+    const box = el("div", "notice");
+    box.append(el("div", null, "Invite token (show it to the client once): "));
+    box.append(mono(created.token));
+    const copy = iconButton("copy", "Copy invite link");
+    copy.addEventListener("click", () => copy(created.url, "invite link"));
+    box.append(copy);
+    body.append(box);
+  }
+
+  const tableNode = el("table", "table");
+  const thead = el("thead");
+  const hr = el("tr");
+  ["user", "role", "projects", ""].forEach((h) => hr.append(el("th", null, h)));
+  thead.append(hr);
+  tableNode.append(thead);
+  const tbody = el("tbody");
+  for (const user of users || []) {
+    const tr = el("tr");
+    tr.append(el("td", null, user.email));
+    tr.append(el("td", null, user.role));
+    tr.append(el("td", "mono", (user.projects || []).join(", ") || "all"));
+    if (user.role !== "admin") {
+      const toggle = el("button", "btn btn-ghost", user.is_active ? "Disable" : "Enable");
+      toggle.type = "button";
+      toggle.addEventListener("click", async () => {
+        try {
+          await api("/auth/users/" + user.id + "/active?active=" + !user.is_active, { method: "PATCH" });
+          loadAccess();
+        } catch (err) { toast(err.message, "bad"); }
+      });
+      tr.append(el("td", null, toggle));
+    } else tr.append(el("td", null, ""));
+    tbody.append(tr);
+  }
+  tableNode.append(tbody);
+  body.append(el("div", "section-label", "Accounts"));
+  body.append(tableNode);
+
+  if ((invites || []).length) {
+    body.append(el("div", "section-label", "Open invites"));
+    const list = el("div", "checks");
+    for (const invite of invites || []) {
+      const row = el("div", "check");
+      const main = el("div");
+      main.append(el("div", "cname", invite.email + " · " + invite.role));
+      main.append(el("div", "cdetail mono", (invite.project_ids || []).join(", ") + " · expires " + fmtTime(invite.expires_at)));
+      row.append(main);
+      const c = iconButton("copy", "Copy invite link");
+      c.addEventListener("click", () => copy(invite.url, "invite link"));
+      row.append(c);
+      list.append(row);
+    }
+    body.append(list);
+  }
+  card.append(body);
+  return card;
+}
+
+async function loadAccess(created) {
+  if (!isAdmin() || state.view !== "project") return;
+  const [users, invites] = await Promise.allSettled([api("/auth/users"), api("/auth/invites")]);
+  if (state.view !== "project") return;
+  const fresh = accessCard(
+    users.status === "fulfilled" ? users.value : [],
+    invites.status === "fulfilled" ? invites.value : [],
+    created
+  );
+  fresh.id = "access-card";
+  const old = document.getElementById("access-card");
+  if (old) old.replaceWith(fresh);
+}
+
 function projectPage() {
   const wrap = clear($("#wrap"));
   const project = currentProject();
@@ -1961,6 +2159,11 @@ function projectPage() {
   checkBtn.addEventListener("click", () => runCheck(project.id));
   bar.append(checkBtn);
 
+  const history = el("button", "btn btn-ghost", "Commit history");
+  history.type = "button";
+  history.addEventListener("click", () => showCommits(project.id));
+  bar.append(history);
+
   const edit = el("button", "btn btn-ghost", "Probe & policies");
   edit.type = "button";
   edit.addEventListener("click", () => openProjectModal(project));
@@ -1989,6 +2192,8 @@ function projectPage() {
   grid.append(pulseCard(project));
   grid.append(githubCard(project));
   grid.append(agentCard(project));
+
+  if (isAdmin()) grid.append(accessCard([], []));
 
   grid.append(el("div", "section-label", "Operator details"));
 
@@ -2089,6 +2294,7 @@ function projectPage() {
   // until the page is left, the connection is fetched once per project.
   ensureIntegrations(project.id);
   startPulse(project.id);
+  if (isAdmin()) loadAccess();
 }
 
 // ---------------------------------------------------------------------------
@@ -2833,6 +3039,175 @@ function agentCard(project) {
   return card;
 }
 
+// -- commit history -----------------------------------------------------------
+
+async function showCommits(slug) {
+  if (!slug) return;
+  state.project = slug;
+  state.view = "commits";
+  state.commits = [];
+  state.commitsFor = null;
+  state.signature = "";
+  stopPulse();
+  document.body.classList.add("detail-open");
+  if (!state.projects.length) {
+    try { await loadProjects(); } catch (_) { /* commitsPage will show an empty state */ }
+  }
+  renderProjectBar();
+  renderList();
+  syncHash();
+  commitsPage();
+  try {
+    state.commits = await api("/projects/" + encodeURIComponent(slug) + "/commits?limit=100");
+    state.commitsFor = slug;
+    if (state.view === "commits" && state.project === slug) commitsPage();
+  } catch (err) {
+    toast(err.message, "bad");
+  }
+}
+
+function commitRow(commit) {
+  const row = el("div", "commit history-row");
+  const sha = el(commit.url ? "a" : "span", "sha", commit.short);
+  if (commit.url) {
+    sha.href = commit.url;
+    sha.target = "_blank";
+    sha.rel = "noopener";
+    sha.title = commit.sha;
+  }
+  row.append(sha);
+  const main = el("div", "msg");
+  main.append(el("div", "c-msg", commit.message || "(no message)"));
+  const meta = el("div", "meta", [
+    commit.author || "unknown author",
+    (commit.ref || "").replace("refs/heads/", ""),
+    fmtTime(commit.received_at),
+  ].filter(Boolean).join(" · "));
+  meta.dataset.ago = commit.received_at;
+  main.append(meta);
+  if ((commit.deployments || []).length) {
+    const badges = el("div", "c-badges");
+    for (const dep of commit.deployments.slice(0, 3)) {
+      badges.append(badge(
+        "rev " + (dep.revision ?? "?") + " · " + dep.status,
+        dep.status === "healthy" ? "ok" : dep.status === "failed" ? "bad" : "info"
+      ));
+    }
+    main.append(badges);
+  }
+  if ((commit.incidents || []).length) {
+    const related = el("div", "c-badges");
+    for (const inc of commit.incidents.slice(0, 3)) {
+      const b = badge("incident " + inc.id.slice(-8), inc.status === "resolved" ? "ok" : "warn");
+      b.title = inc.title;
+      b.style.cursor = "pointer";
+      b.addEventListener("click", () => select(inc.id));
+      related.append(b);
+    }
+    main.append(related);
+  }
+  row.append(main);
+  row.append(el("span", "meta", ago(commit.received_at)));
+  return row;
+}
+
+function commitsPage() {
+  const wrap = clear($("#wrap"));
+  const project = currentProject();
+  if (!project) return;
+  const head = el("div", "head");
+  const top = el("div", "head-top");
+  const titleBox = el("div");
+  titleBox.append(el("h1", "head-title", "Commit history"));
+  const sub = el("div", "head-sub");
+  sub.append(mono(project.id));
+  sub.append(el("span", "faint", "·"));
+  sub.append(el("span", "faint", project.service + " / " + project.namespace));
+  if (state.commitsFor === project.id) {
+    sub.append(el("span", "faint", "·"));
+    sub.append(el("span", "faint", state.commits.length + (state.commits.length === 1 ? " push" : " pushes")));
+  }
+  titleBox.append(sub);
+  top.append(titleBox);
+  head.append(top);
+  wrap.append(head);
+
+  const bar = el("div", "toolbar");
+  const back = el("button", "btn", "← Project page");
+  back.type = "button";
+  back.addEventListener("click", () => showProject(project.id));
+  bar.append(back);
+  const search = el("input", "commit-search");
+  search.type = "search";
+  search.placeholder = "Search message, author or SHA…";
+  search.value = state.commitsQuery;
+  search.addEventListener("input", () => {
+    state.commitsQuery = search.value;
+    refreshCommitList(project.id);
+  });
+  bar.append(search);
+  const branch = el("select", "commit-search");
+  branch.title = "Filter by branch";
+  const branches = ["all", ...new Set(state.commits.map((c) => (c.ref || "").replace("refs/heads/", "") || "main"))];
+  for (const value of branches) {
+    const option = el("option", null, value === "all" ? "all branches" : value);
+    option.value = value;
+    branch.append(option);
+  }
+  branch.value = state.commitsBranch;
+  branch.addEventListener("change", () => {
+    state.commitsBranch = branch.value;
+    refreshCommitList(project.id);
+  });
+  bar.append(branch);
+  wrap.append(bar);
+
+  const grid = el("div", "grid");
+  const card = section("Pushes", chip(state.commitsFor === project.id ? state.commits.length + " recorded" : "loading"));
+  card.id = "commit-list-card";
+  grid.append(card);
+  wrap.append(grid);
+  refreshCommitList(project.id);
+}
+
+function refreshCommitList(slug) {
+  const card = document.getElementById("commit-list-card");
+  if (!card) return;
+  clear(card);
+  const head = el("div", "card-head");
+  head.append(el("h3", null, "Pushes"));
+  const right = el("div", "right");
+  right.append(chip(state.commits.length + " recorded"));
+  head.append(right);
+  card.append(head);
+  if (state.commitsFor !== slug) {
+    card.append(el("div", "card-body muted", "Reading the commit history…"));
+    return;
+  }
+  const query = state.commitsQuery.trim().toLowerCase();
+  const rows = state.commits.filter((c) => {
+    const b = (c.ref || "").replace("refs/heads/", "") || "main";
+    if (state.commitsBranch !== "all" && b !== state.commitsBranch) return false;
+    if (!query) return true;
+    return [c.message, c.author, c.sha, c.short].some((v) => String(v || "").toLowerCase().includes(query));
+  });
+  if (!rows.length) {
+    card.append(el("div", "card-body muted", "No pushes match this filter."));
+    return;
+  }
+  let day = "";
+  const box = el("div", "commits");
+  for (const commit of rows) {
+    const date = (commit.received_at || "").slice(0, 10) || "unknown date";
+    if (date !== day) {
+      day = date;
+      box.append(el("div", "section-label", date));
+    }
+    box.append(commitRow(commit));
+  }
+  card.append(box);
+}
+
 async function loadProjects() {
   state.projects = await api("/projects");
   if (!state.projects.length) {
@@ -3098,6 +3473,12 @@ async function load() {
   try {
     await loadProjects();
 
+    if (state.view === "commits") {
+      renderList();
+      syncHash();
+      return;
+    }
+
     // A deep link may name an incident without naming its project; the incident
     // is the authority on which ledger it belongs to.
     if (state.pendingIncident) {
@@ -3184,6 +3565,7 @@ function nextDelay() {
 
 function schedule(ms) {
   clearTimeout(state.timer);
+  if (!state.auth.authenticated) return;
   state.timer = setTimeout(() => { load().catch(() => {}); }, ms);
 }
 
@@ -3206,7 +3588,9 @@ function select(id, { push } = { push: true }) {
 function syncHash() {
   const slug = state.project ? encodeURIComponent(state.project) : "";
   let wanted = "#/";
-  if (state.view === "project") {
+  if (state.view === "commits") {
+    wanted = slug ? "#/projects/" + slug + "/commits" : "#/";
+  } else if (state.view === "project") {
     wanted = slug ? "#/projects/" + slug : "#/";
   } else if (state.selected) {
     wanted = slug
@@ -3219,12 +3603,97 @@ function syncHash() {
 function route() {
   const hash = location.hash || "";
   let m = /^#\/projects\/([^/?#]+)\/incidents\/([^/?#]+)/.exec(hash);
-  if (m) return { project: decodeURIComponent(m[1]), incident: decodeURIComponent(m[2]) };
+  if (m) return { project: decodeURIComponent(m[1]), incident: decodeURIComponent(m[2]), commits: false };
+  m = /^#\/projects\/([^/?#]+)\/commits/.exec(hash);
+  if (m) return { project: decodeURIComponent(m[1]), incident: null, commits: true };
   m = /^#\/projects\/([^/?#]+)/.exec(hash);
-  if (m) return { project: decodeURIComponent(m[1]), incident: null };
+  if (m) return { project: decodeURIComponent(m[1]), incident: null, commits: false };
   m = /^#\/incidents\/([^/?#]+)/.exec(hash);
-  if (m) return { project: null, incident: decodeURIComponent(m[1]) };
-  return { project: null, incident: null };
+  if (m) return { project: null, incident: decodeURIComponent(m[1]), commits: false };
+  return { project: null, incident: null, commits: false };
+}
+
+// -- sign in ------------------------------------------------------------------
+
+function showLogin(message) {
+  stopPulse();
+  clearTimeout(state.timer);
+  state.auth.authenticated = false;
+  state.auth.csrf = null;
+  $("#login-screen").hidden = false;
+  $("#user-chip").hidden = true;
+  $("#signout").hidden = true;
+  if (message) toast(message, "warn");
+}
+
+function applyAuth(me) {
+  state.auth = {
+    authenticated: Boolean(me.authenticated),
+    auth_enabled: Boolean(me.auth_enabled),
+    user: me.user || null,
+    csrf: me.csrf_token || null,
+  };
+  if (!state.auth.authenticated) return;
+  const chip = $("#user-chip");
+  chip.hidden = false;
+  chip.textContent = (state.auth.user ? state.auth.user.email : "local") +
+    (state.auth.user && state.auth.user.role === "admin" ? " · admin" : "");
+  $("#signout").hidden = false;
+}
+
+function switchAuthTab(signup) {
+  $("#auth-tab-login").classList.toggle("on", !signup);
+  $("#auth-tab-signup").classList.toggle("on", signup);
+  $("#login-form").hidden = signup;
+  $("#signup-form").hidden = !signup;
+}
+
+async function submitAuth(form, path) {
+  const button = form.querySelector("button[type=submit]");
+  button.disabled = true;
+  button.textContent = "Working…";
+  try {
+    const body = Object.fromEntries(new FormData(form));
+    const me = await api(path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    applyAuth(me);
+    $("#login-screen").hidden = true;
+    form.reset();
+    toast("signed in as " + (me.user ? me.user.email : "local"), "ok");
+    load();
+  } catch (err) {
+    toast(err.message, "bad");
+  } finally {
+    button.disabled = false;
+    button.textContent = path === "/auth/login" ? "Sign in" : "Create account";
+  }
+}
+
+async function boot() {
+  const hash = location.hash || "";
+  if (hash.startsWith("#/signup")) {
+    const token = new URLSearchParams(hash.split("?")[1] || "").get("token");
+    if (token) $("#signup-form input[name=token]").value = token;
+    switchAuthTab(true);
+  }
+  try {
+    applyAuth(await api("/auth/me"));
+  } catch (_) {
+    showLogin();
+    return;
+  }
+  if (!state.auth.authenticated) {
+    showLogin();
+    return;
+  }
+  $("#login-screen").hidden = true;
+  health();
+  setInterval(health, 15000);
+  if (initialRoute && initialRoute.commits && initialRoute.project) showCommits(initialRoute.project);
+  else load();
 }
 
 async function health() {
@@ -3235,6 +3704,24 @@ async function health() {
     $("#health-dot").classList.add("pulse");
     $("#mode-chip").hidden = false;
     $("#mode-chip").textContent = "mode " + info.mode;
+    const grafana = $("#grafana-link");
+    if (info.grafana_url) {
+      grafana.hidden = false;
+      const base = String(info.grafana_url).replace(/\/$/, "");
+      if (isAdmin()) {
+        grafana.href = base + "/d/changemedic-admin/change medic-control-plane-admin";
+      } else {
+        const p = currentProject();
+        const params = p
+          ? "?var-namespace=" + encodeURIComponent(p.namespace) +
+            "&var-service=" + encodeURIComponent(p.service) +
+            "&var-project=" + encodeURIComponent(p.id)
+          : "";
+        grafana.href = base + "/d/changemedic-demo/changemedic-client-project" + params;
+      }
+    } else {
+      grafana.hidden = true;
+    }
   } catch (_) {
     $("#health").textContent = "unreachable";
     $("#health-chip").classList.remove("live");
@@ -3279,6 +3766,22 @@ $("#modal").addEventListener("mousedown", (event) => {
 
 $("#project-form").addEventListener("submit", submitProject);
 
+$("#auth-tab-login").addEventListener("click", () => switchAuthTab(false));
+$("#auth-tab-signup").addEventListener("click", () => switchAuthTab(true));
+$("#login-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  submitAuth(event.target, "/auth/login");
+});
+$("#signup-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  submitAuth(event.target, "/auth/signup");
+});
+$("#signout").addEventListener("click", async (event) => {
+  event.preventDefault();
+  try { await api("/auth/logout", { method: "POST" }); } catch (_) { /* already gone */ }
+  showLogin();
+});
+
 $("#refresh").addEventListener("click", (event) => {
   event.preventDefault();
   state.signature = "";
@@ -3319,6 +3822,10 @@ document.addEventListener("keydown", (event) => {
 
 window.addEventListener("hashchange", () => {
   const next = route();
+  if (next.commits) {
+    if (state.view !== "commits" || state.project !== next.project) showCommits(next.project);
+    return;
+  }
   if (next.project && next.project !== state.project) {
     state.project = next.project;
     state.signature = "";
@@ -3364,9 +3871,7 @@ if (initialRoute.incident) {
 if (initialRoute.project || initialRoute.incident || window.innerWidth > 860) {
   document.body.classList.add("detail-open");
 }
-health();
-setInterval(health, 15000);
-load();
+boot();
 </script>
 </body>
 </html>

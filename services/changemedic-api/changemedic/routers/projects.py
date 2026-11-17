@@ -16,9 +16,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from .. import auth
 from ..db import get_db
 from ..ledger import last_good_deployment
-from ..models import Incident, Project
+from ..models import Incident, Project, ProjectMember
 from ..projects import (
     ProjectError,
     get_project,
@@ -29,7 +30,11 @@ from ..projects import (
 )
 from ..schemas import ProjectCheck, ProjectIn, ProjectOut, ProjectPatch
 
-router = APIRouter(prefix="/projects", tags=["projects"])
+router = APIRouter(
+    prefix="/projects",
+    tags=["projects"],
+    dependencies=[Depends(auth.get_actor), Depends(auth.csrf_guard)],
+)
 log = logging.getLogger("changemedic.projects")
 
 
@@ -78,13 +83,21 @@ def _out(db: Session, project: Project) -> ProjectOut:
 
 
 @router.get("", response_model=list[ProjectOut])
-def list_projects(db: Session = Depends(get_db)) -> list[ProjectOut]:
+def list_projects(
+    actor: auth.Actor = Depends(auth.get_actor),
+    db: Session = Depends(get_db),
+) -> list[ProjectOut]:
+    visible = auth.visible_project_ids(db, actor)
     projects = db.scalars(select(Project).order_by(Project.created_at)).all()
-    return [_out(db, project) for project in projects]
+    return [_out(db, project) for project in projects if project.id in visible]
 
 
 @router.post("", response_model=ProjectOut, status_code=201)
-def create_project(payload: ProjectIn, db: Session = Depends(get_db)) -> ProjectOut:
+def create_project(
+    payload: ProjectIn,
+    actor: auth.Actor = Depends(auth.get_actor),
+    db: Session = Depends(get_db),
+) -> ProjectOut:
     if payload.slug.strip() and get_project(db, payload.slug) is not None:
         raise HTTPException(status_code=409, detail=f"project '{payload.slug}' already exists")
     try:
@@ -102,23 +115,31 @@ def create_project(payload: ProjectIn, db: Session = Depends(get_db)) -> Project
         )
     except ProjectError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if not actor.is_admin and actor.id is not None:
+        db.add(ProjectMember(user_id=actor.id, project_id=project.id))
+        db.commit()
+    auth.audit(db, actor, "project.created", project.id, project.service + "/" + project.namespace)
     log.info("project %s registered (%s/%s)", project.id, project.service, project.namespace)
     return _out(db, project)
 
 
 @router.get("/{slug}", response_model=ProjectOut)
-def get_one(slug: str, db: Session = Depends(get_db)) -> ProjectOut:
-    project = get_project(db, slug)
-    if project is None:
-        raise HTTPException(status_code=404, detail="project not found")
-    return _out(db, project)
+def get_one(
+    slug: str,
+    actor: auth.Actor = Depends(auth.get_actor),
+    db: Session = Depends(get_db),
+) -> ProjectOut:
+    return _out(db, auth.assert_project(db, actor, slug))
 
 
 @router.patch("/{slug}", response_model=ProjectOut)
-def patch_project(slug: str, payload: ProjectPatch, db: Session = Depends(get_db)) -> ProjectOut:
-    project = get_project(db, slug)
-    if project is None:
-        raise HTTPException(status_code=404, detail="project not found")
+def patch_project(
+    slug: str,
+    payload: ProjectPatch,
+    actor: auth.Actor = Depends(auth.get_actor),
+    db: Session = Depends(get_db),
+) -> ProjectOut:
+    project = auth.assert_project(db, actor, slug)
 
     if payload.name is not None:
         project.name = payload.name.strip() or project.service
@@ -164,14 +185,17 @@ def patch_project(slug: str, payload: ProjectPatch, db: Session = Depends(get_db
     db.add(project)
     db.commit()
     db.refresh(project)
+    auth.audit(db, actor, "project.updated", slug)
     return _out(db, project)
 
 
 @router.delete("/{slug}", status_code=204, response_model=None)
-def delete_project(slug: str, db: Session = Depends(get_db)):
-    project = get_project(db, slug)
-    if project is None:
-        raise HTTPException(status_code=404, detail="project not found")
+def delete_project(
+    slug: str,
+    actor: auth.Actor = Depends(auth.get_actor),
+    db: Session = Depends(get_db),
+):
+    project = auth.assert_project(db, actor, slug)
     total, _ = _counts(db, project.id)
     if total:
         # Deleting would orphan the incidents and their capsules; disabling stops
@@ -182,6 +206,7 @@ def delete_project(slug: str, db: Session = Depends(get_db)):
         )
     db.delete(project)
     db.commit()
+    auth.audit(db, actor, "project.deleted", slug)
 
 
 # -- onboarding check ---------------------------------------------------------
@@ -260,11 +285,13 @@ def _cluster_checks(project: Project) -> list[dict]:
 
 
 @router.get("/{slug}/check", response_model=ProjectCheck)
-def check_project(slug: str, db: Session = Depends(get_db)) -> ProjectCheck:
+def check_project(
+    slug: str,
+    actor: auth.Actor = Depends(auth.get_actor),
+    db: Session = Depends(get_db),
+) -> ProjectCheck:
     """Would an incident for this project actually work end to end?"""
-    project = get_project(db, slug)
-    if project is None:
-        raise HTTPException(status_code=404, detail="project not found")
+    project = auth.assert_project(db, actor, slug)
 
     checks: list[dict] = []
 

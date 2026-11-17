@@ -143,6 +143,27 @@ stage 2 applies. The console turns the reading into one sentence and three
 numbers (requests sent, failed, response time), because "error rate 0.0%" answers
 a question nobody asked.
 
+### Access control and observability of the control plane
+
+Authentication is a mode, not a fork in the code. `auth.py` returns a synthetic
+admin actor when `CM_AUTH_ENABLED=false` and otherwise resolves a server-side
+session (SHA-256-hashed token in the DB, HttpOnly cookie, CSRF echo on writes).
+Routers depend on `get_actor`/`csrf_guard`; project and incident lookups go
+through `assert_project`/`visible_project_ids`, so a client's 404 for another
+team's project is the same answer whether the project exists or not. Bootstrap
+admin, invite-only signup, user/project membership, disable flags and an audit
+log complete the surface. GitHub tokens and HMAC secrets are encrypted at rest
+by `crypto.py` (Fernet; key from `CM_TOKEN_ENCRYPTION_KEY` with a 0600 local
+fallback) and decrypted only at the GitHub API seam.
+
+`telemetry.py` adds bounded-label Prometheus counters to the existing process
+metrics. The HTTP middleware records route *templates*, not paths with ids, so
+cardinality stays flat; pipeline and remediation counters are incremented at the
+existing state transitions. The chart can emit a `ServiceMonitor`, and the two
+Grafana dashboards split the admin view (control-plane health) from the client
+view (project traffic, deploys, commits, incidents) by locked dashboard
+variables.
+
 ## 5. Pipeline
 
 ```

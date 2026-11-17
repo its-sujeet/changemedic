@@ -9,6 +9,8 @@ These files are for the cluster that has a monitoring stack:
 | file | what it is |
 |---|---|
 | `prometheus-rules.yaml` | `PrometheusRule` for the five scenarios + the error-rate alert. Each rule labels the alert with `service` and `namespace`, which is all ChangeMedic's webhook reads. |
+| `changemedic-admin.json` | Admin dashboard: HTTP rate/latency/5xx, incident rate, stage p95, remediation outcomes, webhook volume, pulse probes, control-plane memory. Uses the `cm_*` metrics exported by ChangeMedic. |
+| `grafana-dashboard.json` | Client dashboard: workload graphs plus incidents, deploys, pulse and remediation for one project, selected with the `namespace`/`service`/`project` variables. |
 | `grafana-dashboard.json` | Panels for the demo workload: requests by status, error rate (the series the `code_regression` rule reads), latency, restarts, memory against limit, replicas. |
 
 ## Installing on Minikube (optional, ~2 GB)
@@ -27,8 +29,13 @@ helm upgrade --install monitoring prometheus-community/kube-prometheus-stack \
 
 kubectl apply -f deploy/monitoring/prometheus-rules.yaml
 kubectl create configmap changemedic-dashboard -n monitoring \
-  --from-file=changemedic-demo.json=deploy/monitoring/grafana-dashboard.json
+  --from-file=changemedic-demo.json=deploy/monitoring/grafana-dashboard.json \
+  --from-file=changemedic-admin.json=deploy/monitoring/changemedic-admin.json
 kubectl label configmap changemedic-dashboard -n monitoring grafana_dashboard=1
+
+# Let Prometheus scrape ChangeMedic's own cm_* metrics:
+helm upgrade changemedic deploy/charts/changemedic -n changemedic \
+  --set monitoring.serviceMonitor.enabled=true
 
 kubectl port-forward -n monitoring svc/monitoring-grafana 3000:80
 ```

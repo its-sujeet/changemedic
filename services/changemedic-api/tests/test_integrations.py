@@ -316,6 +316,34 @@ def test_the_same_repo_can_feed_two_projects(client, monkeypatch):
     assert len(client.get("/projects/orders-api-orders/commits").json()) == 1
 
 
+def test_commit_history_links_the_release_and_nearby_incidents(client):
+    """The history view answers 'what happened to this push?' without guessing."""
+    connect(client, "payments-api-demo")
+    assert post_push(client, push_body(sha="c" * 40)).status_code == 200
+    assert client.post(
+        "/webhooks/deploy",
+        json={
+            "project": "payments-api-demo",
+            "image": "ghcr.io/acme/orders-api:2",
+            "commit_sha": "c" * 40,
+            "helm_revision": 7,
+            "status": "deployed",
+        },
+    ).status_code == 201
+    assert client.post(
+        "/incidents",
+        json={"project": "payments-api-demo", "title": "500s after the release"},
+    ).status_code == 201
+
+    rows = client.get("/projects/payments-api-demo/commits?limit=5").json()
+    row = next(r for r in rows if r["sha"] == "c" * 40)
+    assert row["deployments"][0]["revision"] == 7
+    assert row["deployments"][0]["status"] == "deployed"
+    assert row["incidents"][0]["title"] == "500s after the release"
+    # A commit is evidence, never a promotion: the ledger still owns health.
+    assert row["deployments"][0]["status"] != "healthy"
+
+
 # -- console ------------------------------------------------------------------
 
 

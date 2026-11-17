@@ -52,6 +52,10 @@ def init_db() -> None:
 
     Base.metadata.create_all(engine)
     _migrate()
+    from .auth import seed_admin  # local: auth depends on the tables just created
+
+    with SessionLocal() as session:
+        seed_admin(session)
 
 
 def get_db() -> Iterator[Session]:
