@@ -1,0 +1,123 @@
+{{- if .Values.backup.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "changemedic.fullname" . }}-backup
+  labels:
+    {{- include "changemedic.labels" . | nindent 4 }}
+spec:
+  accessModes: ["ReadWriteOnce"]
+  {{- with .Values.backup.storageClassName }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.backup.size }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "changemedic.fullname" . }}-backup
+  labels:
+    {{- include "changemedic.labels" . | nindent 4 }}
+spec:
+  schedule: {{ .Values.backup.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        metadata:
+          labels:
+            {{- include "changemedic.selectorLabels" . | nindent 12 }}
+        spec:
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            fsGroup: 10001
+          containers:
+            - name: backup
+              {{- if .Values.backup.databaseSecret }}
+              image: {{ .Values.backup.image }}
+              {{- else }}
+              image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+              {{- end }}
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              env:
+                - name: BACKUP_RETENTION_DAYS
+                  value: {{ .Values.backup.retentionDays | quote }}
+                {{- if .Values.backup.databaseSecret }}
+                - name: DATABASE_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ .Values.backup.databaseSecret }}
+                      key: url
+                {{- end }}
+              command:
+                - /bin/sh
+                - -c
+                {{- if .Values.backup.databaseSecret }}
+                - |
+                  set -eu
+                  stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+                  url="${DATABASE_URL/postgresql+psycopg/postgresql}"
+                  pg_dump --no-owner --no-privileges --format=custom \
+                    --file="/backup/changemedic-${stamp}.dump" "$url"
+                  find /backup -maxdepth 1 -name 'changemedic-*.dump' -mtime "+${BACKUP_RETENTION_DAYS}" -delete
+                  ls -lh /backup
+                {{- else }}
+                - |
+                  set -eu
+                  python - <<'PY'
+                  import os, pathlib, sqlite3, tarfile, time
+
+                  stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+                  out = pathlib.Path("/backup")
+                  source = sqlite3.connect("/data/changemedic.db")
+                  target = sqlite3.connect(out / f"changemedic-{stamp}.db")
+                  with target:
+                      source.backup(target)
+                  target.close()
+                  source.close()
+                  capsules = pathlib.Path("/data/capsules")
+                  if capsules.is_dir():
+                      with tarfile.open(out / f"capsules-{stamp}.tar.gz", "w:gz") as archive:
+                          archive.add(capsules, arcname="capsules")
+                  cutoff = time.time() - int(os.environ["BACKUP_RETENTION_DAYS"]) * 86400
+                  for path in out.iterdir():
+                      if path.name.startswith(("changemedic-", "capsules-")) and path.stat().st_mtime < cutoff:
+                          path.unlink()
+                  PY
+                  ls -lh /backup
+                {{- end }}
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+                {{- if not .Values.backup.databaseSecret }}
+                - name: data
+                  mountPath: /data
+                  readOnly: true
+                {{- end }}
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: backup
+              persistentVolumeClaim:
+                claimName: {{ include "changemedic.fullname" . }}-backup
+            {{- if not .Values.backup.databaseSecret }}
+            - name: data
+              persistentVolumeClaim:
+                claimName: {{ include "changemedic.fullname" . }}-data
+            {{- end }}
+            - name: tmp
+              emptyDir: {}
+{{- end }}

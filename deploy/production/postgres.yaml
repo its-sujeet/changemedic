@@ -1,0 +1,94 @@
+# Postgres for ChangeMedic itself.
+#
+# One replica on a PVC is enough for a single-node install and is what the chart
+# points `database.existingSecret` at. The Secret `changemedic-db` is created by
+# `install.sh` (key `password` for this container, key `url` for the API), so no
+# password ever lands in a values file.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: changemedic-postgres
+  labels:
+    app.kubernetes.io/name: changemedic-postgres
+spec:
+  serviceName: changemedic-postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: changemedic-postgres
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: changemedic-postgres
+    spec:
+      securityContext:
+        fsGroup: 999
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              value: changemedic
+            - name: POSTGRES_USER
+              value: changemedic
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: changemedic-db
+                  key: password
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "changemedic", "-d", "changemedic"]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", "changemedic", "-d", "changemedic"]
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            # The entrypoint runs as root and drops to postgres itself: chown of
+            # PGDATA and chmod of /var/run/postgresql need these four. Dropping
+            # *all* capabilities is what made the first pod crash-loop with
+            # "chmod: /var/run/postgresql: Operation not permitted".
+            capabilities:
+              drop: ["ALL"]
+              add: ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"]
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 10Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: changemedic-postgres
+  labels:
+    app.kubernetes.io/name: changemedic-postgres
+spec:
+  selector:
+    app.kubernetes.io/name: changemedic-postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres

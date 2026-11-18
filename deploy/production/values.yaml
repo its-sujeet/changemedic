@@ -1,0 +1,68 @@
+# Production values for a single-node k3s install (EC2 or any VPS).
+#
+#   helm upgrade --install changemedic deploy/charts/changemedic \
+#     -n changemedic --create-namespace -f deploy/production/values.yaml
+#
+# Everything that must not be in git (admin password, token key, database URL) is
+# in Secrets created by `deploy/production/install.sh`.
+
+image:
+  repository: ghcr.io/its-sujeet/changemedic-api
+  tag: "0.1.0"
+  # The image is built on the node by the install script; there is no registry
+  # credential on this account (ECR is denied), so pull it from containerd.
+  pullPolicy: Never
+
+mode: assist
+
+auth:
+  enabled: true
+  existingSecret: changemedic-auth
+  adminEmail: admin@changemedic.local
+
+database:
+  existingSecret: changemedic-db
+
+storage:
+  backend: fs
+  size: 20Gi
+
+backup:
+  enabled: true
+  schedule: "17 2 * * *"
+  retentionDays: 14
+  size: 20Gi
+  databaseSecret: changemedic-db
+
+ingress:
+  enabled: true
+  className: traefik
+  host: CHANGE_ME.nip.io
+  tls:
+    enabled: true
+    secretName: changemedic-tls
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+
+monitor:
+  enabled: true
+  intervalSeconds: 30
+  errorRate: 0.2
+  minRequests: 10
+  dedupeMinutes: 15
+
+metrics:
+  source: prometheus
+prometheus:
+  url: http://prometheus-operated.monitoring.svc:9090
+
+# Set to https://<host> so invite links and the Secure cookie flag are right.
+externalUrl: https://CHANGE_ME
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 384Mi
+  limits:
+    cpu: "1"
+    memory: 1Gi

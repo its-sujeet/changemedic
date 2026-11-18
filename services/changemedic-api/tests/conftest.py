@@ -9,7 +9,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 _TMP = Path(tempfile.mkdtemp(prefix="cm-test-"))
 os.environ["CM_DATA_DIR"] = str(_TMP)
-os.environ["CM_DATABASE_URL"] = f"sqlite:///{_TMP / 'test.db'}"
+# CI runs the same suite a second time against Postgres; everything else
+# gets SQLite, which needs no service container.
+os.environ["CM_DATABASE_URL"] = os.environ.get(
+    "CM_TEST_DATABASE_URL", f"sqlite:///{_TMP / 'test.db'}"
+)
 os.environ["CM_MODE"] = "assist"
 # The existing suite exercises the API as a trusted client. Auth behaviour is
 # covered in test_auth.py, which enables it explicitly.

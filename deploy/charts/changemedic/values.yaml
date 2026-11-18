@@ -32,6 +32,37 @@ storage:
   storageClassName: ""
   bucket: ""
 
+# Postgres is supported for a real deployment: point `url` at a SQLAlchemy URL
+# (postgresql+psycopg://user:pass@host:5432/db) or name a Secret with key `url`.
+# Empty keeps SQLite under /data — fine for one writer on one node, not for a
+# production install.
+database:
+  url: ""
+  existingSecret: ""
+
+# Nightly copy of the data directory (SQLite + capsules) or a pg_dump, kept in a
+# second PVC. The dump is written under a timestamp and files older than
+# `retentionDays` are removed by the same job.
+backup:
+  enabled: false
+  schedule: "17 2 * * *"
+  retentionDays: 7
+  size: 10Gi
+  storageClassName: ""
+  # For a Postgres install: a Secret holding the same `url` the API uses.
+  databaseSecret: ""
+  image: postgres:16-alpine
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  host: ""
+  path: /
+  tls:
+    enabled: false
+    secretName: ""
+
 prometheus:
   url: http://prometheus-operated.monitoring.svc:9090
 
@@ -131,3 +162,20 @@ podAnnotations: {}
 nodeSelector: {}
 tolerations: []
 affinity: {}
+
+# A single replica keeps the in-process queue single-writer, so a rollout takes
+# the old pod down before the new one starts. The grace period gives in-flight
+# remediation work time to record its outcome instead of being killed mid-step.
+terminationGracePeriodSeconds: 30
+preStopSleepSeconds: 5
+
+# The image runs as 10001 and needs no capabilities; the only writable paths are
+# the data volume and /tmp.
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+  seccompProfile:
+    type: RuntimeDefault
+

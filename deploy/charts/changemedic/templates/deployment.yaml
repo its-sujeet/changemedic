@@ -30,15 +30,31 @@ spec:
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
       containers:
         - name: changemedic
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
           ports:
             - name: http
               containerPort: 8000
               protocol: TCP
+          lifecycle:
+            preStop:
+              exec:
+                # Give the Service time to drop this endpoint before uvicorn gets
+                # SIGTERM, so a rollout does not serve 502s to a webhook that is
+                # retrying.
+                command: ["sleep", "{{ .Values.preStopSleepSeconds }}"]
           env:
+            - name: HOME
+              # kubectl and helm write caches under $HOME; the image has no home
+              # directory and the root filesystem is read-only.
+              value: /tmp
             - name: CM_MODE
               value: {{ .Values.mode | quote }}
             - name: CM_WATCHED_SERVICE
@@ -103,6 +119,16 @@ spec:
             {{- end }}
             - name: CM_DATA_DIR
               value: /data
+            {{- if .Values.database.existingSecret }}
+            - name: CM_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.database.existingSecret }}
+                  key: url
+            {{- else if .Values.database.url }}
+            - name: CM_DATABASE_URL
+              value: {{ .Values.database.url | quote }}
+            {{- end }}
             - name: CM_POLICIES_PATH
               value: /etc/changemedic/policies.yaml
           readinessProbe:

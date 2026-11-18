@@ -1,0 +1,17 @@
+# Let's Encrypt through HTTP-01 on Traefik. A nip.io hostname resolves to the
+# node's public address, so no DNS account is needed; with a real domain, add an
+# A record and change nothing else.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-prod
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    email: ACME_EMAIL_PLACEHOLDER
+    privateKeySecretRef:
+      name: letsencrypt-prod-account
+    solvers:
+      - http01:
+          ingress:
+            ingressClassName: traefik
