@@ -351,6 +351,53 @@ def _range(expr: str, *, get: RangeGetter, start: float, end: float, step: str) 
     )
 
 
+# The window and the step arrive from the browser, so they are arguments rather
+# than trusted constants. They cannot change a query's meaning (the expression is
+# built from the database), but they do decide how many points Prometheus is
+# asked to produce: `window=7d&step=1s` is 604,800 points per panel, times 19
+# panels, in one page load. That is a way to fall over a small cluster from a
+# signed-in tab, so the step is normalised to whole seconds and widened until the
+# request is bounded. The widened value is echoed back, so the chart's x-axis
+# still describes what was drawn.
+_STEP = re.compile(r"^(\d{1,6})(ms|s|m|h)$")
+STEP_UNITS = {"ms": 0.001, "s": 1.0, "m": 60.0, "h": 3600.0}
+MAX_POINTS = 2400  # a 1 h window at 15 s, or a 24 h window at 1 min
+
+
+def _step(step: str, *, default: str) -> tuple[str, float]:
+    """Validate a Prometheus step and return it with its length in seconds."""
+    text = str(step or "").strip()
+    unit = _STEP.match(text)
+    if unit is None:
+        text = default
+        unit = _STEP.match(text)
+        if unit is None:  # the default is wrong, which is a programming error
+            return "60s", 60.0
+    value = float(unit.group(1)) * STEP_UNITS[unit.group(2)]
+    if value <= 0:
+        return "60s", 60.0
+    return text, value
+
+
+def _bounded_step(window_seconds: float, step: str, *, default: str) -> tuple[str, float]:
+    """Widen the step until ``window / step`` fits in ``MAX_POINTS``."""
+    text, seconds = _step(step, default=default)
+    if window_seconds <= 0:
+        return text, seconds
+    if window_seconds / seconds > MAX_POINTS:
+        seconds = math.ceil(window_seconds / MAX_POINTS)
+        text = f"{seconds}s"
+    return text, seconds
+
+
+def _window(text: str, *, default: str = RANGE_WINDOW) -> tuple[str, float]:
+    """Return the window that will actually be drawn, not the one asked for."""
+    seconds = _seconds(text, default=0)
+    if seconds <= 0:
+        return default, _seconds(default, default=3600)
+    return str(text).strip(), seconds
+
+
 def collect(
     panels: Iterable[Panel],
     *,
@@ -363,9 +410,13 @@ def collect(
     """Run every panel against Prometheus. Never raises: an outage is a result.
 
     ``window``/``step`` are strings because they are Prometheus arguments, not
-    durations this process has to reason about; the browser only draws them.
+    durations this process has to reason about; the browser only draws them. Both
+    are normalised here: an unparseable value falls back to the default, and a
+    step that would ask for more than ``MAX_POINTS`` per series is widened.
     """
     panels = list(panels)
+    window, window_seconds = _window(window)
+    step, _ = _bounded_step(window_seconds, step, default=RANGE_STEP)
     collected_at = datetime.now(UTC).isoformat(timespec="seconds")
     base = {
         "source": "prometheus",
@@ -384,7 +435,7 @@ def collect(
         }
 
     end = time.time() if now is None else float(now)
-    start = end - _seconds(window, default=3600)
+    start = end - window_seconds
     get = get or _http_range_getter(url, timeout=4.0)
 
     results: list[PanelResult] = [PanelResult(panel) for panel in panels]

@@ -16,7 +16,7 @@ verified on a live cluster. Everything below was observed, not assumed;
 
 | Check | Result |
 |---|---|
-| `pytest services` | 242 passed |
+| `pytest services` | 246 passed |
 | `ruff check .` | clean |
 | `helm lint` both charts | pass |
 | `helm template` for S1–S5 overlays | pass |
@@ -575,7 +575,8 @@ row the signed-in actor is allowed to see — there is no parameter to widen.
 | Live: admin | project dashboard 200 with 10/10 panels available, control plane 200 with 9/9 (17 routes, 8 latency series, 4 stages) |
 | Live: invited client | own project 200 (10/10), control plane **403** (`admin role required`), another project **404**, anonymous **401** |
 | Live: console | `#/dashboards` and `#/projects/<slug>/dashboard`, `d` shortcut; a client renders one section (their project), an admin renders two (project + *ChangeMedic control plane*); 15 s poll, zero console errors |
-| Tests | `tests/test_dashboards.py` — queries pinned to the row, client 404/403, admin-only, Prometheus unconfigured and unreachable, unsafe stored name, window bounds |
+| Bounded queries | `window`/`step` come from the browser, so they are normalised: an unparseable value falls back to `1h`/`60s` and is echoed as what was drawn; a step that would exceed 2,400 points per series is widened (`window=24h&step=1s` → `36s`), so a signed-in tab cannot make Prometheus build 86,400 points × 19 panels |
+| Tests | `tests/test_dashboards.py` — queries pinned to the row, client 404/403, admin-only, Prometheus unconfigured and unreachable, unsafe stored name, step widening, window fallback, window bounds |
 | Re-runnable proof | `CM_API_URL=http://127.0.0.1:8083 ./scripts/verify-monitoring.sh` — logs in, checks 10/10 and 9/9, then invites a fresh client and asserts 200 / 403 / 404 |
 
 The console remains one static file with no CDN and no build step; the panels are

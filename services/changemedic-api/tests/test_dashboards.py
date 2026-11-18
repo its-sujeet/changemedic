@@ -202,3 +202,88 @@ def test_window_parsing_is_bounded():
     assert _seconds("nonsense", default=42) == 42
     assert _seconds("1000h", default=42) == 42  # longer than any sane dashboard
     assert _seconds("-5m", default=42) == 42
+
+
+def test_a_step_that_would_drown_prometheus_is_widened(client, monkeypatch):
+    """`window=24h&step=1s` is 86,400 points per panel. It must not be forwarded."""
+    from changemedic import dashboards as module
+
+    sent: list[dict[str, str]] = []
+
+    def fake(url: str, timeout: float = 4.0):
+        def get(path: str, params: dict[str, str]):
+            sent.append(params)
+            return {"data": {"result": []}}
+
+        return get
+
+    monkeypatch.setattr(module, "_http_range_getter", fake)
+    login(client)
+    r = client.get("/dashboards/control-plane", params={"window": "24h", "step": "1s"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    # 24 h / 2400 points -> the smallest whole second that fits, and it is echoed
+    assert body["window"] == "24h"
+    assert body["step"] == "36s"
+    assert {p["step"] for p in sent} == {"36s"}
+    assert body["available"] is True  # answered, just empty
+
+
+def test_a_window_prometheus_cannot_parse_is_reported_as_the_window_drawn(client, monkeypatch):
+    from changemedic import dashboards as module
+
+    def fake(url: str, timeout: float = 4.0):
+        def get(path: str, params: dict[str, str]):
+            return {"data": {"result": []}}
+
+        return get
+
+    monkeypatch.setattr(module, "_http_range_getter", fake)
+    login(client)
+    body = client.get("/dashboards/control-plane", params={"window": "7d"}).json()
+    assert body["window"] == "1h"  # `d` is not a unit this parses; do not echo a lie
+
+
+def test_an_unparseable_step_falls_back_instead_of_failing(client, monkeypatch):
+    from changemedic import dashboards as module
+
+    sent: list[dict[str, str]] = []
+
+    def fake(url: str, timeout: float = 4.0):
+        def get(path: str, params: dict[str, str]):
+            sent.append(params)
+            return {"data": {"result": []}}
+
+        return get
+
+    monkeypatch.setattr(module, "_http_range_getter", fake)
+    login(client)
+    body = client.get("/dashboards/control-plane", params={"step": "1e9"}).json()
+    assert body["step"] == "60s"
+    assert {p["step"] for p in sent} == {"60s"}
+
+
+def test_a_project_row_with_an_impossible_namespace_is_reported_not_interpolated(client):
+    """The row is trusted for scope, not for syntax: a bad one degrades the page."""
+    from changemedic.db import SessionLocal
+    from changemedic.models import Project
+
+    with SessionLocal() as db:
+        db.add(
+            Project(
+                id="quoted-project",
+                name="Quoted",
+                service="checkout-api",
+                namespace='demo", pod=~".*',
+                environment="demo",
+            )
+        )
+        db.commit()
+
+    login(client)
+    r = client.get("/dashboards/projects/quoted-project")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["available"] is False
+    assert "unsafe namespace" in body["detail"]
+    assert body["panels"] == []
