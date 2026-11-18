@@ -603,6 +603,8 @@ the cheap path the synopsis describes. Nothing was created on EKS.
 | Monitoring | kube-prometheus-stack installed; 3/3 targets up, 6/6 rules loaded, 332 `cm_*` series, both Grafana dashboards 10/10 and 9/9 with data |
 | Gate | `CM_PROM_URL` + `CM_API_URL` + admin password → `scripts/verify-monitoring.sh`: targets/rules/series/panels + admin 10/10 and 9/9, client 200 own project / 403 control plane / 401 anonymous — `monitoring verified` |
 | Console | the production dashboard was opened in a browser over https: admin sees 10 project panels and 9 control-plane panels, 0 console errors |
+| Full incident chain on production | injected S5 (`image.tag=1.1.0`) → `HighErrorRate` fired → Alertmanager webhook → `inc-20261118-134917-fdf7` (`code_regression`, 0.78, `trigger_source=alertmanager`) → 8-stage capsule (16 artefacts, integrity ok) → `code_regression reproduced in cm-repro-20261118-134917-fdf7` → approved `helm rollback checkout-api -> revision 1` → `pods Ready and 0% error rate over the last 60s (prometheus measurement)` → `resolved`, `verified=true`; the demo workload is healthy again |
+| CI | 8 jobs green, including `unit tests on Postgres` against a Postgres 16 service container |
 
 The harness needed two production-specific fixes, both now in the gate: the
 session cookie is `Secure` so a local HTTP port-forward needs a cookie policy
