@@ -185,6 +185,21 @@ jumps to the card that does the work, so "why is this not monitored yet" has one
 answer on one screen. Operator material (wiring, setup check, policy,
 `policies.yaml`) sits below it, under an **Operator details** label.
 
+### Regression checks after a fix
+
+Stage 8 has two halves: the observed fault must be gone, and the service must
+still pass its own checks. Register the checks on the project (console →
+*Probe & policies*, or `checks` in `POST /projects`):
+
+```json
+[{"name": "health", "path": "/healthz", "expect_status": 200},
+ {"name": "charge", "method": "POST", "path": "/charge", "body_contains": "charged"}]
+```
+
+A failing check fails the stage even when the fault is gone. With no suite
+configured, the stage says so instead of claiming a pass. Synopsis-to-code
+mapping: `docs/synopsis-coverage.md`.
+
 ### Demo controls (admin, opt-in)
 
 For a demo install, `demo.controlsEnabled=true` adds an admin-only **Demo controls**

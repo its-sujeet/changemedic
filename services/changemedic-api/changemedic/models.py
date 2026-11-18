@@ -41,6 +41,10 @@ class Project(Base):
     # measurement — never the demo's POST /charge, which would report our own 404
     # as the service failing. Only the bootstrapped demo project seeds a probe.
     probe_json: Mapped[str] = mapped_column(Text, default="")
+    # The regression suite stage 8 replays after a remediation: a JSON list of
+    # HTTP checks (name, method, path, expect_status, body_contains). Empty means
+    # "no regression claim", which the stage reports rather than hides.
+    checks_json: Mapped[str] = mapped_column(Text, default="")
     # Rendered policy document for this project (YAML or JSON). Registration
     # always writes one (a scoped copy of the reference rules); empty only occurs
     # for rows written by hand, and then CM_POLICIES_PATH applies.

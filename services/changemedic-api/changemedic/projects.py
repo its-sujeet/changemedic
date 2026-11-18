@@ -34,6 +34,7 @@ from sqlalchemy.orm import Session
 from .config import get_settings
 from .models import Deployment, Incident, Project
 from .policies import PolicyError, PolicySet, load_policies, parse_policies
+from .regression import Check, CheckError, parse_checks_text
 
 
 class ProjectError(ValueError):
@@ -139,6 +140,19 @@ def probe_for(project: Project | None) -> ProbeSpec | None:
         return parse_probe(document)
     except ProjectError:
         return None
+
+
+def checks_for(project: Project | None) -> list[Check]:
+    """The project's regression suite, or an empty list when none is declared.
+
+    An empty suite is not "everything passed"; stage 8 reports the hole.
+    """
+    if project is None or not (project.checks_json or "").strip():
+        return []
+    try:
+        return parse_checks_text(project.checks_json)
+    except CheckError:
+        return []
 
 
 # -- naming -------------------------------------------------------------------
@@ -319,6 +333,8 @@ def register(
     kubeconfig: str = "",
     probe: dict[str, Any] | None = None,
     probe_json: str = "",
+    checks: list[dict[str, Any]] | None = None,
+    checks_json: str = "",
     policies: str = "",
 ) -> Project:
     """Register a project, refusing definitions that could not work."""
@@ -342,6 +358,23 @@ def register(
         # off and `/projects/{id}/check` says so.
         probe_document = None
 
+    if checks_json.strip():
+        try:
+            checks_document = [
+                check.as_dict() for check in parse_checks_text(checks_json)
+            ]
+        except CheckError as exc:
+            raise ProjectError(str(exc)) from exc
+    elif checks:
+        try:
+            checks_document = [
+                check.as_dict() for check in parse_checks_text(json.dumps(checks))
+            ]
+        except CheckError as exc:
+            raise ProjectError(str(exc)) from exc
+    else:
+        checks_document = []
+
     policies_text = policies.strip() or seed_policies(namespace)
     parse_policy_text(policies_text)
 
@@ -354,6 +387,7 @@ def register(
         namespace=namespace,
         kubeconfig=kubeconfig.strip(),
         probe_json=json.dumps(probe_document) if probe_document else "",
+        checks_json=json.dumps(checks_document) if checks_document else "",
         policies_json=policies_text,
     )
     db.add(project)

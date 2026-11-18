@@ -10,8 +10,34 @@ These files are for the cluster that has a monitoring stack:
 |---|---|
 | `prometheus-rules.yaml` | `PrometheusRule` for the five scenarios + the error-rate alert. Each rule labels the alert with `service` and `namespace`, which is all ChangeMedic's webhook reads. |
 | `changemedic-admin.json` | Admin dashboard: HTTP rate/latency/5xx, incident rate, stage p95, remediation outcomes, webhook volume, pulse probes, control-plane memory. Uses the `cm_*` metrics exported by ChangeMedic. |
-| `grafana-dashboard.json` | Client dashboard: workload graphs plus incidents, deploys, pulse and remediation for one project, selected with the `namespace`/`service`/`project` variables. |
-| `grafana-dashboard.json` | Panels for the demo workload: requests by status, error rate (the series the `code_regression` rule reads), latency, restarts, memory against limit, replicas. |
+| `grafana-dashboard.json` | Client dashboard: panels for the demo workload — requests by status, error rate (the series the `code_regression` rule reads), latency, restarts, memory against limit, replicas — plus incidents, deploys, pulse and remediation for one project, selected with the `namespace`/`service`/`project` variables. |
+| `stack-values.yaml` | Ready-made `kube-prometheus-stack` values for a single-node k3s: 7-day retention on `local-path`, namespace-wide ServiceMonitor discovery, and an Alertmanager webhook pointed at `/webhooks/alertmanager`. |
+
+## Installing on k3s / EC2 (~1.5 GB, the deployment in `docs/status.md`)
+
+```bash
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm repo update
+
+helm upgrade --install monitoring prometheus-community/kube-prometheus-stack \
+  -n monitoring --create-namespace -f deploy/monitoring/stack-values.yaml --timeout 10m
+
+kubectl apply -f deploy/monitoring/prometheus-rules.yaml
+kubectl create configmap changemedic-dashboards -n monitoring \
+  --from-file=changemedic-demo.json=deploy/monitoring/grafana-dashboard.json \
+  --from-file=changemedic-admin.json=deploy/monitoring/changemedic-admin.json
+kubectl label configmap changemedic-dashboards -n monitoring grafana_dashboard=1
+
+# Scrape ChangeMedic's own cm_* metrics:
+helm upgrade changemedic deploy/charts/changemedic -n changemedic \
+  --reuse-values --set monitoring.serviceMonitor.enabled=true
+
+kubectl -n monitoring port-forward svc/monitoring-grafana 3000:80
+```
+
+Alertmanager posts to `/webhooks/alertmanager`, so the same five scenarios fire
+automatically. ChangeMedic's built-in 15 s watcher stays on as a second path:
+if Alertmanager is absent, nothing is lost.
 
 ## Installing on Minikube (optional, ~2 GB)
 

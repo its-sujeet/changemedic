@@ -1,0 +1,79 @@
+# kube-prometheus-stack values for a small single-node k3s install.
+#
+# Sized for a t3.large (8 GB) shared with ChangeMedic and the demo workloads:
+# Prometheus keeps 7 days in 8 GB, Alertmanager runs as one replica, and the
+# node-exporter / kube-state-metrics defaults are kept because the dashboards
+# use them. Grafana loads the two dashboards from ConfigMaps (see README).
+#
+#   helm upgrade --install monitoring prometheus-community/kube-prometheus-stack \
+#     -n monitoring --create-namespace -f deploy/monitoring/stack-values.yaml
+
+prometheus:
+  prometheusSpec:
+    retention: 7d
+    resources:
+      requests: { cpu: 100m, memory: 512Mi }
+      limits: { memory: 1500Mi }
+    # Discover ServiceMonitors/PodMonitors in every namespace, not only the ones
+    # whose labels match this release. ChangeMedic's chart ships a ServiceMonitor
+    # without the release label.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    serviceMonitorNamespaceSelector: {}
+    podMonitorNamespaceSelector: {}
+    # k3s stores everything on one disk; a 7-day window is plenty for an
+    # incident demo and keeps the PVC small.
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: local-path
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 8Gi
+
+alertmanager:
+  alertmanagerSpec:
+    resources:
+      requests: { cpu: 20m, memory: 64Mi }
+      limits: { memory: 256Mi }
+  # ChangeMedic is the receiver, so Alertmanager must be able to reach it.
+  config:
+    route:
+      receiver: changemedic
+      group_by: ["alertname", "namespace", "service"]
+      group_wait: 10s
+      group_interval: 30s
+      repeat_interval: 1h
+    receivers:
+      - name: changemedic
+        webhook_configs:
+          # Adjust the host/port to the NodePort or Service you exposed.
+          - url: http://changemedic.changemedic.svc.cluster.local/webhooks/alertmanager
+            send_resolved: false
+
+grafana:
+  # The console stays a single static file; Grafana is optional and only used
+  # for the two dashboards in this directory.
+  enabled: true
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 512Mi }
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      searchNamespace: ALL
+  defaultDashboardsEnabled: true
+  adminPassword: changemedic-grafana
+
+kubeStateMetrics:
+  enabled: true
+
+nodeExporter:
+  enabled: true
+
+prometheusOperator:
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 512Mi }

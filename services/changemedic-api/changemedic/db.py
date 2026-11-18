@@ -31,6 +31,7 @@ class Base(DeclarativeBase):
 _ADDED_COLUMNS: dict[str, dict[str, str]] = {
     "deployments": {"project_id": "VARCHAR(64) DEFAULT ''"},
     "incidents": {"project_id": "VARCHAR(64) DEFAULT ''"},
+    "projects": {"checks_json": "TEXT DEFAULT ''"},
 }
 
 

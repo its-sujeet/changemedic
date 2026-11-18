@@ -38,7 +38,7 @@ from .ledger import deployment_values, last_good_deployment, latest_deployment
 from .metrics import collect as collect_metrics
 from .metrics import record_metrics
 from .models import Deployment, Incident, Project
-from .projects import ensure_for_event, get_project, policies_for, probe_for
+from .projects import checks_for, ensure_for_event, get_project, policies_for, probe_for
 from .reproduce import (
     KubeRunner,
     ReproductionBlocked,
@@ -479,6 +479,7 @@ def remediate(
             current=current,
             last_good=last_good,
             settings=settings,
+            checks=checks_for(project),
         )
     except RemediationBlocked as exc:
         set_stage(db, incident, 7, "skipped", "; ".join(exc.reasons))

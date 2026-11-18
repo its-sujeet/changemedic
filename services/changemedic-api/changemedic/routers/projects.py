@@ -22,6 +22,7 @@ from ..ledger import last_good_deployment
 from ..models import Incident, Project, ProjectMember
 from ..projects import (
     ProjectError,
+    checks_for,
     get_project,
     parse_probe,
     policies_for,
@@ -67,6 +68,7 @@ def _out(db: Session, project: Project) -> ProjectOut:
         namespace=project.namespace,
         kubeconfig=project.kubeconfig,
         probe=spec.as_dict() if spec else None,
+        checks=[check.as_dict() for check in checks_for(project)] or None,
         policies=project.policies_json,
         allowed_namespaces=list(policies.guardrails.allowed_namespaces) if policies else [],
         rules=[
@@ -111,6 +113,8 @@ def create_project(
             kubeconfig=payload.kubeconfig,
             probe=payload.probe,
             probe_json=payload.probe_json,
+            checks=payload.checks,
+            checks_json=payload.checks_json,
             policies=payload.policies,
         )
     except ProjectError as exc:
@@ -179,6 +183,21 @@ def patch_project(
                 project.probe_json = json.dumps(parse_probe(document).as_dict())
             except ProjectError as exc:
                 raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if "checks" in payload.model_fields_set or "checks_json" in payload.model_fields_set:
+        from ..regression import CheckError, parse_checks, parse_checks_text
+
+        try:
+            if payload.checks_json is not None and payload.checks_json.strip():
+                suite = parse_checks_text(payload.checks_json)
+            elif payload.checks is not None:
+                suite = parse_checks(payload.checks)
+            else:
+                # Explicitly clearing the suite: stage 8 will say "no regression
+                # checks configured" instead of inheriting an older contract.
+                suite = []
+        except CheckError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        project.checks_json = json.dumps([check.as_dict() for check in suite]) if suite else ""
     if payload.enabled is not None:
         project.enabled = payload.enabled
 

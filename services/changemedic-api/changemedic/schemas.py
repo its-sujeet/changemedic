@@ -146,6 +146,10 @@ class ProjectIn(BaseModel):
     kubeconfig: str = ""
     probe: dict[str, Any] | None = None
     probe_json: str = ""
+    # Stage 8 replays these after a remediation. Omitted means "no regression
+    # suite", and the stage says so rather than claiming a pass.
+    checks: list[dict[str, Any]] | None = None
+    checks_json: str = ""
     policies: str = ""
 
 
@@ -155,6 +159,8 @@ class ProjectPatch(BaseModel):
     kubeconfig: str | None = None
     probe: dict[str, Any] | None = None
     probe_json: str | None = None
+    checks: list[dict[str, Any]] | None = None
+    checks_json: str | None = None
     policies: str | None = None
     enabled: bool | None = None
 
@@ -167,6 +173,7 @@ class ProjectOut(BaseModel):
     namespace: str
     kubeconfig: str
     probe: dict[str, Any] | None = None
+    checks: list[dict[str, Any]] | None = None
     policies: str = ""
     # Parsed view of ``policies`` so the console does not have to ship a YAML
     # parser: the rule list and the namespace allowlist are what a reviewer

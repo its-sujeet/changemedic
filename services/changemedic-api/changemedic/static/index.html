@@ -788,6 +788,9 @@
         </label>
         <label>Probe path <input name="probe_path" placeholder="/healthz" autocomplete="off" spellcheck="false"></label>
       </div>
+      <label class="form-wide">Regression checks after a fix (JSON list, optional — stage 8 replays these)
+        <textarea name="checks" rows="4" spellcheck="false" placeholder='[{"name": "health", "path": "/healthz", "expect_status": 200},&#10; {"name": "charge", "method": "POST", "path": "/charge", "body_contains": "charged"}]'></textarea>
+      </label>
       <label class="form-wide">Policies (YAML, optional — blank copies the reference rules, scoped to this namespace)
         <textarea name="policies" rows="6" spellcheck="false" placeholder="version: 1&#10;guardrails:&#10;  allowed_namespaces: [your-namespace]&#10;policies:&#10;  - match: { fault_class: crash_loop }&#10;    action: rollback_release&#10;    autonomy: approve"></textarea>
       </label>
@@ -2256,6 +2259,12 @@ function projectPage() {
     project.open_count ? "warn" : "dim"
   ));
   chips.append(badge(project.probe ? "probe ready" : "no probe", project.probe ? "ok" : "warn"));
+  chips.append(badge(
+    project.checks && project.checks.length
+      ? project.checks.length + (project.checks.length === 1 ? " regression check" : " regression checks")
+      : "no regression suite",
+    project.checks && project.checks.length ? "ok" : "dim"
+  ));
   head.append(chips);
   wrap.append(head);
 
@@ -3457,6 +3466,7 @@ function openProjectModal(project) {
   const probe = project ? project.probe : { method: "GET", path: "/healthz" };
   put("probe_method", probe ? probe.method : "GET");
   put("probe_path", probe ? probe.path : "");
+  put("checks", project && project.checks ? JSON.stringify(project.checks, null, 2) : "");
   put("policies", project ? project.policies : "");
   // The identity of a project is what its ledger is keyed on; renaming the
   // service or namespace would silently point it at a different workload.
@@ -3491,6 +3501,18 @@ async function submitProject(event) {
       : null,
     probe_json: "",
   };
+  const checksText = String(values.checks || "").trim();
+  if (checksText) {
+    try {
+      body.checks = JSON.parse(checksText);
+    } catch (err) {
+      toast("Regression checks are not valid JSON: " + err.message, "bad");
+      $("#modal-submit").disabled = false;
+      return;
+    }
+  } else if (slug) {
+    body.checks = [];
+  }
   const policies = String(values.policies || "").trim();
   if (policies) body.policies = policies;
 

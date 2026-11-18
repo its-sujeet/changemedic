@@ -32,6 +32,8 @@ from typing import Any, Protocol
 from .config import Settings, get_settings
 from .ledger import deployment_values, record_deployment
 from .metrics import collect
+from .regression import Check, run_checks
+from .regression import verdict as regression_verdict
 from .reproduce import observed_fault_class
 from .schemas import DeployEvent
 
@@ -66,6 +68,9 @@ class RemediationPlan:
     # The restored values document, so the next change set has a real baseline
     # instead of diffing against an empty document.
     values: dict[str, Any] = field(default_factory=dict)
+    # The project's regression suite: replayed after the fault is gone, so "the
+    # fix worked" also means "nothing else broke".
+    checks: tuple[Check, ...] = ()
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -78,6 +83,7 @@ class RemediationPlan:
             "resource_limits": self.resource_limits,
             "reason": self.reason,
             "fault_class": self.fault_class,
+            "regression_checks": [check.as_dict() for check in self.checks],
         }
 
 
@@ -107,6 +113,8 @@ class VerificationResult:
     detail: str
     observed_fault_class: str | None = None
     replay: dict[str, Any] | None = None
+    # Stage 8's second half: the project's regression suite, one entry per check.
+    checks: list[dict[str, Any]] = field(default_factory=list)
     at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
     def as_dict(self) -> dict[str, Any]:
@@ -115,6 +123,7 @@ class VerificationResult:
             "detail": self.detail,
             "observed_fault_class": self.observed_fault_class,
             "replay": self.replay,
+            "regression_checks": self.checks,
             "checked_at": self.at.isoformat(timespec="seconds"),
         }
 
@@ -144,6 +153,7 @@ def plan_remediation(
     current: Any | None,
     last_good: Any | None,
     settings: Settings | None = None,
+    checks: list[Check] | None = None,
 ) -> RemediationPlan:
     """Turn a policy decision into a concrete, bounded action."""
     settings = settings or get_settings()
@@ -193,6 +203,7 @@ def plan_remediation(
         reason=decision.reason,
         resource_limits={"memory": str(limits["memory"])} if limits.get("memory") else {},
         values=values,
+        checks=tuple(checks or ()),
     )
 
 
@@ -390,6 +401,49 @@ class KubeExecutor:
 
     # -- verify -----------------------------------------------------------
 
+    def _finish(
+        self,
+        plan: RemediationPlan,
+        ok: bool,
+        detail: str,
+        *,
+        observed: str | None = None,
+        replay: dict[str, Any] | None = None,
+    ) -> VerificationResult:
+        """Attach the regression suite to a fault-gone verdict.
+
+        The two halves answer different questions and are reported separately:
+        ``ok`` is "the fault this incident was about is gone", the suite is
+        "the fix did not break anything else". A failing check fails the stage
+        even when the fault itself is gone — a regression introduced by a
+        rollback is exactly the incident you do not want to call resolved.
+        """
+        result = VerificationResult(
+            verified=ok, detail=detail, observed_fault_class=observed, replay=replay
+        )
+        if not ok:
+            return result
+
+        if not plan.checks:
+            result.detail = detail + "; no regression checks configured"
+            return result
+
+        try:
+            from .reproduce import service_url
+
+            with service_url(plan.namespace, plan.service, 80, kubeconfig=self.kubeconfig) as base:
+                results = run_checks(list(plan.checks), base)
+        except Exception as exc:  # noqa: BLE001 - an unreachable service is a failed check
+            result.verified = False
+            result.detail = f"{detail}; regression suite could not run: {exc}"
+            return result
+
+        suite_ok, suite_detail = regression_verdict(results, configured=len(plan.checks))
+        result.checks = results
+        result.verified = suite_ok
+        result.detail = f"{detail}; {suite_detail}"
+        return result
+
     def verify(
         self, plan: RemediationPlan, *, expected_healthy: bool = True, timeout: int = 180
     ) -> VerificationResult:
@@ -424,16 +478,11 @@ class KubeExecutor:
                             kubeconfig=self.kubeconfig,
                         )
                         ok, detail = traffic_verdict(plan.fault_class, measurement)
-                        return VerificationResult(
-                            verified=ok,
-                            detail=detail,
-                            observed_fault_class=observed,
-                            replay=measurement,
+                        return self._finish(
+                            plan, ok, detail, observed=observed, replay=measurement
                         )
-                    return VerificationResult(
-                        verified=True,
-                        detail="pods Ready, no failure signature observed",
-                        observed_fault_class=observed,
+                    return self._finish(
+                        plan, True, "pods Ready, no failure signature observed", observed=observed
                     )
             else:
                 # Old pods are still terminating during a rollout; keep waiting
