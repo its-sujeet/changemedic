@@ -24,6 +24,7 @@ from ..ledger import record_deployment
 from ..models import Project
 from ..pipeline import investigate_incident
 from ..schemas import DeployEvent
+from ..telemetry import DEPLOYMENTS, INCIDENTS
 
 router = APIRouter(
     prefix="/demo",
@@ -67,6 +68,7 @@ def demo_alert(
         alert_fingerprint=fingerprint,
     )
     auth.audit(db, actor, "demo.alert", project.id, name)
+    INCIDENTS.labels(project.id, severity, "demo").inc()
     background.add_task(investigate_incident, incident.id)
     return {"incident_id": incident.id, "trigger_source": "demo"}
 
@@ -120,6 +122,7 @@ def demo_deploy(
         status=str(body.get("status") or "deployed"),
     )
     deployment = record_deployment(db, event, project_id=project.id)
+    DEPLOYMENTS.labels(project.id, deployment.status).inc()
     auth.audit(db, actor, "demo.deploy", project.id, str(deployment.helm_revision))
     return {"id": deployment.id, "revision": deployment.helm_revision, "status": deployment.status}
 

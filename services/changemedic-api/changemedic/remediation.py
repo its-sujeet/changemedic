@@ -168,7 +168,17 @@ def plan_remediation(
     if last_good is None:
         reasons.append("no last-good deployment to restore")
     elif not getattr(last_good, "manifest_yaml", ""):
-        reasons.append("the last-good deployment has no captured manifest")
+        # `helm rollback <revision>` needs the revision, not the manifest: Helm
+        # still has the release history. Requiring a captured manifest here
+        # would block the one action that can always be taken, on installs whose
+        # CI reported images only.
+        helm_can_rollback = (
+            policy.action == "rollback_release"
+            and getattr(last_good, "helm_revision", None) is not None
+            and shutil.which("helm") is not None
+        )
+        if not helm_can_rollback:
+            reasons.append("the last-good deployment has no captured manifest")
     if current is None:
         reasons.append("no current deployment recorded")
 

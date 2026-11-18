@@ -141,3 +141,39 @@ def test_stage_eight_without_checks_says_so(monkeypatch):
     result = remediation.KubeExecutor()._finish(plan, True, "pods Ready")
     assert result.verified is True
     assert "no regression checks configured" in result.detail
+
+
+def test_probe_body_string_is_parsed_as_json(client):
+    """A probe body written as a JSON string must replay as that object."""
+    created = client.post(
+        "/projects",
+        json={
+            "service": "probe-body",
+            "namespace": "demo",
+            "probe": {"method": "POST", "path": "/charge", "body": '{"amount": 1}'},
+        },
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["probe"]["body"] == {"amount": 1}
+
+
+def test_check_with_a_json_body_is_sent_as_json():
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["body"] = request.read()
+        seen["content_type"] = request.headers.get("content-type", "")
+        return httpx.Response(200, text="charged")
+
+    checks = [
+        Check(name="charge", method="POST", path="/charge", body='{"amount": 1}',
+              body_contains="charged")
+    ]
+    results = run_checks(
+        checks, "http://svc", client=httpx.Client(transport=httpx.MockTransport(handler))
+    )
+    assert results[0]["ok"] is True
+    import json as _json
+
+    assert _json.loads(seen["body"]) == {"amount": 1}
+    assert "application/json" in seen["content_type"]

@@ -22,6 +22,7 @@ makes "point your CI at it and it starts monitoring" true.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 from dataclasses import dataclass, field
@@ -113,11 +114,20 @@ def parse_probe(document: dict[str, Any] | None) -> ProbeSpec:
     if not 1 <= requests <= 200:
         raise ProjectError("probe.requests must be between 1 and 200")
 
+    body = document.get("body")
+    if isinstance(body, str):
+        # The replay sends `json=body`. A probe written with `--data
+        # '{"amount":1}' would therefore arrive as a JSON *string* and the
+        # service would answer 422 — a broken measurement that looks like a
+        # broken service. A string that parses as JSON is that JSON.
+        with contextlib.suppress(json.JSONDecodeError):
+            body = json.loads(body)
+
     return ProbeSpec(
         method=method,
         path=path,
         headers={str(k): str(v) for k, v in headers.items()},
-        body=document.get("body"),
+        body=body,
         expect_status_below=expect,
         requests=requests,
     )

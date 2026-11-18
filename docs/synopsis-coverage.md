@@ -19,8 +19,8 @@ Status legend:
 |---|---|---|---|---|
 | 1 | *Automate incident evidence collection and analysis* | `pipeline.py` stages 2–5; `collectors/k8s.py` (pods, events, deployments, env); `collectors/capsule.py` (sealed, hashed capsule); `correlate/` (rule engine) | Incident `inc-20261117-200313-9089` produced an 8-file capsule with pod inventory, events, deployment state, env, metrics, changeset and hypotheses | **verified** |
 | 2 | *Correlate application failures with deployment changes* | `changeset.py` diffs the last-good and current ledger rows; `correlate/` scores the diff against the observed fault; `routers/integrations.py` links commits to the same-SHA ledger revision | Incident classified `code_regression` (`confidence` recorded) from a single image-tag change | **verified** |
-| 3 | *Reproduce selected failures in isolated environments* | `reproduce.py`: plan → guardrail check → a fresh `cm-repro-<incident>` namespace with a deny-all NetworkPolicy → replay the failing manifest → run the project's probe → tear down | Reproduction is refused (stage 6 `skipped`) when the namespace is outside `guardrails.allowed_namespaces`, the image is not pinned, or no probe exists | **code + tests** |
-| 4 | *Validate fixes through automated regression testing* | Stage 8: `remediation.verify` proves the observed fault gone, then replays the project's **regression suite** (`regression.py`: HTTP checks with expected status/body) | Stage 8 fails when a check fails even if the fault is gone (`tests/test_regression.py`); suite is editable per project in the console | **code + tests** |
+| 3 | *Reproduce selected failures in isolated environments* | `reproduce.py`: plan → guardrail check → a fresh `cm-repro-<incident>` namespace with a deny-all NetworkPolicy → replay the failing manifest → run the project's probe → tear down | Live run: stage 6 reported `code_regression reproduced in cm-repro-20261118-060144-dece`, then the namespace was deleted. Refused (stage 6 `skipped`) when the namespace is outside `guardrails.allowed_namespaces`, the image is not pinned, no probe exists, or the manifest carries no workload | **verified** |
+| 4 | *Validate fixes through automated regression testing* | Stage 8: `remediation.verify` proves the observed fault gone, then replays the project's **regression suite** (`regression.py`: HTTP checks with expected status/body) | Live run: `0% of 20 replayed requests fail; 2/2 regression checks passed` after the rollback, incident `resolved`. A failing check fails the stage even when the fault is gone (`tests/test_regression.py`) | **verified** |
 | 5 | *Integrate Kubernetes, CI/CD, Helm, and monitoring tools* | Kubernetes API (`kube.py`), GitHub Actions + webhooks (`routers/webhooks.py`, `github.py`), Helm (`remediation.py`, chart, demo chart), Prometheus (`metrics.prometheus_reading`), Grafana (dashboards) | GitHub push `78fafff` → webhook → commit → `workflow_dispatch` deploy → ledger; `helm rollback` executed by the service | **verified** (Prometheus/Grafana: see stack table) |
 
 ## Technology stack
@@ -53,8 +53,7 @@ Status legend:
 | Gap | Effect if asked | Closing action |
 |---|---|---|
 | Prometheus/Grafana never installed on the last instance | A reviewer asking to *see* Grafana sees JSON files, not a dashboard | one command: `helm upgrade --install monitoring … -f deploy/monitoring/stack-values.yaml` (≈4 min on `t3.large`) |
-| Reproduction (stage 6) exercised by tests, not on the live demo project | Cannot show a live isolated reproduction | one click on the incident page; the demo project's policies already allow its namespace |
-| Regression suite empty on the demo project | Stage 8 reports "no regression checks configured" | register `GET /healthz` + `POST /charge` checks (console → *Probe & policies*) |
+| Prometheus/Grafana not yet installed | see above | one command |
 | Single node, SQLite | Fine for a demo, not for HA | documented as the P12 roadmap in `docs/status.md` |
 
 ## Demonstration sequence (≈10 minutes)

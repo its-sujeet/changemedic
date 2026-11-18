@@ -22,6 +22,7 @@ check is a contract, and an empty contract is not evidence.
 
 from __future__ import annotations
 
+import contextlib
 import json
 from dataclasses import dataclass, field
 from typing import Any
@@ -43,7 +44,10 @@ class Check:
     expect_status: int = 200
     body_contains: str = ""
     headers: dict[str, str] = field(default_factory=dict)
-    body: str | None = None
+    # A dict/list is sent as JSON; a string is sent verbatim. A JSON-looking
+    # string is coerced to the object it describes, so a check written with
+    # `--data '{"amount":1}'` replays the way its author meant.
+    body: Any = None
     timeout: float = DEFAULT_TIMEOUT
 
     def as_dict(self) -> dict[str, Any]:
@@ -80,8 +84,9 @@ def _coerce(entry: Any, index: int) -> Check:
     if not isinstance(headers, dict):
         raise CheckError(f"check '{name}': headers must be an object")
     body = entry.get("body")
-    if body is not None and not isinstance(body, str):
-        body = json.dumps(body)
+    if isinstance(body, str):
+        with contextlib.suppress(json.JSONDecodeError):
+            body = json.loads(body)
     return Check(
         name=name,
         method=str(entry.get("method") or "GET").upper(),
@@ -139,12 +144,23 @@ def run_checks(
                 "ok": False,
             }
             try:
+                payload: dict[str, Any] = {}
+                body = check.body
+                if isinstance(body, str):
+                    with contextlib.suppress(json.JSONDecodeError):
+                        body = json.loads(body)
+                if body is not None:
+                    payload = (
+                        {"json": body}
+                        if isinstance(body, (dict, list))
+                        else {"content": str(body)}
+                    )
                 response = client.request(
                     check.method,
                     root + check.path,
                     headers=check.headers or None,
-                    content=check.body,
                     timeout=check.timeout,
+                    **payload,
                 )
                 entry["status"] = response.status_code
                 detail = ""

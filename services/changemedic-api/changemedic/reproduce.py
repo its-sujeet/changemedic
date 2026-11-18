@@ -221,7 +221,7 @@ def plan_reproduction(
         raise ReproductionBlocked(reasons)
 
     fault_class = incident.fault_class
-    return ReproductionPlan(
+    plan = ReproductionPlan(
         incident_id=incident.id,
         namespace=namespace,
         service=incident.service,
@@ -232,6 +232,17 @@ def plan_reproduction(
         settle_seconds=settings.repro_settle_seconds,
         replay=_replay_plan(fault_class, probe, settings),
     )
+    try:
+        documents = plan.documents()
+    except Exception as exc:  # noqa: BLE001 - an unparsable manifest is a refused plan
+        raise ReproductionBlocked([f"captured manifest could not be parsed: {exc}"]) from exc
+    if not documents:
+        # Applying nothing and waiting for a signature is how a reproduction
+        # burns 90 seconds and then blames the code. Refuse it up front.
+        raise ReproductionBlocked(
+            ["the captured manifest contains no workload this stage can re-apply"]
+        )
+    return plan
 
 
 def _replay_plan(

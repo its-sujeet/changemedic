@@ -19,6 +19,8 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from .capture import NOTE as CAPTURE_NOTE
+from .capture import capture as capture_live
 from .changeset import build_change_set
 from .collectors.capsule import build_capsule
 from .collectors.k8s import (
@@ -210,6 +212,21 @@ def investigate(
 
     current = latest_deployment(db, incident.service, incident.namespace, project.id)
     last_good = last_good_deployment(db, incident.service, incident.namespace, project.id)
+    # A thin CI report (image + revision) is enough to attribute a change but not
+    # to reproduce it. Capture the running manifest while we can still see it.
+    captured = False
+    if current is not None and not (current.manifest_yaml or "").strip():
+        manifest, values = capture_live(
+            snapshot.deployments,
+            incident.service,
+            values=deployment_values(current),
+        )
+        if manifest:
+            current.manifest_yaml = manifest
+            if not deployment_values(current):
+                current.values_json = json.dumps(values)
+            db.add(current)
+            captured = True
     change_set = build_change_set(
         last_good=last_good,
         current=current,
@@ -226,7 +243,8 @@ def investigate(
             f" in {change_set['delta_minutes']} min"
             if change_set.get("delta_minutes") is not None
             else ""
-        ),
+        )
+        + (" · live manifest captured for reproduction" if captured else ""),
     )
 
     hypotheses = correlate(
@@ -275,6 +293,15 @@ def investigate(
     capsule.write_json("summary.json", summary)
     capsule.write_json("changeset.json", change_set)
     capsule.write_json("hypotheses.json", _hypothesis_dicts(hypotheses))
+    if captured:
+        capsule.write_json(
+            "deployment/captured.json",
+            {
+                "service": incident.service,
+                "namespace": incident.namespace,
+                "note": CAPTURE_NOTE,
+            },
+        )
     for relative, text in snapshot.logs.items():
         capsule.write_text(relative, text)
     capsule.write_json(
