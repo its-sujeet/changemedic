@@ -19,7 +19,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 HOST=""
-ACME_EMAIL="ops@changemedic.local"
+ACME_EMAIL="ops@nip.io"
 NAMESPACE="changemedic"
 RELEASE="changemedic"
 

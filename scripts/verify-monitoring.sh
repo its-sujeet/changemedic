@@ -139,13 +139,20 @@ else
   ok "API at $CM_API"
   python3 - "$CM_API" "$CM_ADMIN_EMAIL" "$CM_ADMIN_PASSWORD" "verify-$$-$RANDOM@example.com" <<'PY' || FAILED=1
 import json, sys, urllib.error, urllib.request
-from http.cookiejar import CookieJar
+from http.cookiejar import CookieJar, DefaultCookiePolicy
 
 api, email, password, client_email = sys.argv[1:5]
 fails = []
 
+class LocalPolicy(DefaultCookiePolicy):
+    # A production install sets externalUrl=https://..., so the session cookie
+    # is Secure. This check talks to a local port-forward over plain HTTP; the
+    # browser would send the cookie over https, the harness cannot.
+    def return_ok_secure(self, cookie, request):
+        return True
+
 def session():
-    jar = CookieJar()
+    jar = CookieJar(LocalPolicy())
     return urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
 
 def call(opener, path, body=None, headers=None):

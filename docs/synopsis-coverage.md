@@ -28,7 +28,7 @@ Status legend:
 | Item | Where it is used | Status |
 |---|---|---|
 | **Docker** | API image, demo workload image, both built on the instance and imported into containerd | **verified** |
-| **Kubernetes** | k3s v1.37 on a `t3.large`; all collection, reproduction and remediation go through the API | **verified** |
+| **Kubernetes** | k3s v1.37.2 on an EC2 `t3.large`; all collection, reproduction and remediation go through the API | **verified** — production instance `i-0df53b6329b83db77` (`13.202.78.239`), see P14 in `docs/status.md` |
 | **Python (FastAPI)** | `services/changemedic-api` — 9 routers, SQLAlchemy models, background monitor | **verified** |
 | **GitHub Actions** | `.github/workflows/ci.yml` (tests, lint, helm); demo repo `deploy.yml` (`workflow_dispatch`, `helm upgrade --install`) | **verified** |
 | **Helm** | `deploy/charts/changemedic`; demo chart `charts/checkout-api`; `helm rollback` used as a remediation action | **verified** |
@@ -53,12 +53,12 @@ Status legend:
 
 | Gap | Effect if asked | Closing action |
 |---|---|---|
-| AWS account no longer permits `eks:*`/`ecr:*` | the live install is a single-node **minikube** cluster, not EC2/k3s | re-run `scripts/install.sh` + `deploy/monitoring` on any k3s host; nothing in the code path is minikube-specific |
-| Single node, SQLite | Fine for a demo, not for HA | documented as the P12 roadmap in `docs/status.md` |
+| The account denies `eks:*`, `ecr:*` and `s3:*` | no EKS/ECR; production is EC2 + k3s, images built on the node | `deploy/production/install.sh` on any EC2 instance with those EC2 permissions; EKS needs a policy change, not a code change |
+| Single node, one API replica | A node failure is an outage | Postgres + TLS + backups are in place; HA needs the in-process job queue moved to a shared lock, documented in `deploy/production/README.md` |
 
 ## Demonstration sequence (≈10 minutes)
 
-1. **Console** — `http://<host>:30080` → sign in. Topbar shows mode, project,
+1. **Console** — `https://13-202-78-239.nip.io` (production) → sign in. Topbar shows mode, project,
    and `auto-monitor · every 15s`.
 2. **Onboarding** — project page shows probe, regression checks, policies.
 3. **Real deployment** — push to `its-sujeet/changemedic-demo-app`; the commit

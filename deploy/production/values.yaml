@@ -56,6 +56,11 @@ metrics:
 prometheus:
   url: http://prometheus-operated.monitoring.svc:9090
 
+monitoring:
+  serviceMonitor:
+    enabled: true
+    interval: 30s
+
 # Set to https://<host> so invite links and the Secure cookie flag are right.
 externalUrl: https://CHANGE_ME
 

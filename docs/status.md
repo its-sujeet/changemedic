@@ -8,15 +8,15 @@ Last updated: 2026-11-18
 **P3 correlator**, **P4 reproduction**, **P5 remediation + verification**, **P6
 report + promotion gate**, **P7 metrics + console**, **P8 evaluation**, **P9
 projects**, **P10 developer onboarding**, **P11 production surface**, **P12
-the monitoring stack** and **P13 scoped dashboards in the console** are done and
-verified on a live cluster. Everything below was observed, not assumed;
+the monitoring stack**, **P13 scoped dashboards in the console** and **P14
+the production install on EC2** are done and verified on a live cluster. Everything below was observed, not assumed;
 `docs/evaluation.md` holds the five-scenario run.
 
 ## Verified working
 
 | Check | Result |
 |---|---|
-| `pytest services` | 246 passed |
+| `pytest services` | 246 passed (SQLite) and 246 passed (Postgres 16, CI service container) |
 | `ruff check .` | clean |
 | `helm lint` both charts | pass |
 | `helm template` for S1–S5 overlays | pass |
@@ -583,13 +583,40 @@ The console remains one static file with no CDN and no build step; the panels ar
 plain SVG drawn from `/dashboards/...`, and an unreachable Prometheus is a panel
 detail on the page, never a 500.
 
+## P14 — production install on EC2 (done, 2026-11-18)
+
+The account denies `eks:*`, `ecr:*`, `s3:*` and most `iam:*`, but EC2 is allowed:
+`aws ec2 run-instances --dry-run` returned `DryRunOperation`, so the production
+topology is **EC2 t3.large (2 vCPU, 8 GB, 40 GB encrypted gp3) + k3s v1.37.2**,
+the cheap path the synopsis describes. Nothing was created on EKS.
+
+| Check | Result |
+|---|---|
+| Instance | `i-0df53b6329b83db77`, `13.202.78.239`, Ubuntu 24.04, security group `sg-0df10276733972aae` (22/6443 from the operator IP, 80/443 public) |
+| Cluster | k3s v1.37.2, Traefik ingress + local-path storage, remote `kubectl` over the public API |
+| Images | built on the node, imported into containerd, `imagePullPolicy: Never` (GHCR/ECR need credentials this identity does not have) |
+| Database | Postgres 16 StatefulSet on a 10Gi PVC; API uses `psycopg` with the URL from Secret `changemedic-db`; full suite passes against it, and CI runs it as a second job |
+| TLS | cert-manager + Let's Encrypt, HTTP-01 through Traefik on `13-202-78-239.nip.io`; `Certificate/changemedic-tls` Ready, `curl https://.../healthz` 200 with verify result 0, issuer `CN=YR2` |
+| Identity | auth on, generated password in Secret `changemedic-auth`, `externalUrl=https://...` so the cookie is Secure and invite links are https |
+| Hardening | non-root 10001, no capabilities, read-only rootfs, RuntimeDefault seccomp, 30 s termination grace + 5 s preStop |
+| Backups | nightly CronJob `pg_dump -Fc` to a separate 20Gi PVC, 14-day retention; a manual `backup-smoke` job completed and wrote `changemedic-20261118T133247Z.dump` (28.5K) |
+| Monitoring | kube-prometheus-stack installed; 3/3 targets up, 6/6 rules loaded, 332 `cm_*` series, both Grafana dashboards 10/10 and 9/9 with data |
+| Gate | `CM_PROM_URL` + `CM_API_URL` + admin password → `scripts/verify-monitoring.sh`: targets/rules/series/panels + admin 10/10 and 9/9, client 200 own project / 403 control plane / 401 anonymous — `monitoring verified` |
+| Console | the production dashboard was opened in a browser over https: admin sees 10 project panels and 9 control-plane panels, 0 console errors |
+
+The harness needed two production-specific fixes, both now in the gate: the
+session cookie is `Secure` so a local HTTP port-forward needs a cookie policy
+that accepts it, and Helm's `--wait` blocks on a `WaitForFirstConsumer` backup
+PVC that no pod mounts until the CronJob runs — the installer waits for the
+Deployment rollout instead.
+
 ## Remaining work
 
 1. ~~Demo script~~ — `docs/demo.md`.
 2. ~~Capsule archive~~ — `GET /incidents/{id}/capsule.tar.gz`, verified by
    downloading, unpacking and running `sha256sum -c manifest.sha256`.
-3. **EKS smoke test — not done, and it is the one claim in the README that is
-   documented rather than demonstrated.** `deploy/eks/cluster.yaml` describes the
+3. **EKS smoke test — not done; the account denies `eks:ListClusters` and
+   `ecr:DescribeRepositories`, so production runs on EC2 + k3s as designed.** `deploy/eks/cluster.yaml` describes the
    topology and `install.sh --storage-class gp3` is the install, but no EKS
    cluster was created for this project: the AWS identity available here is
    denied `eks:ListClusters` (and `eksctl` is not installed), and the disk that
