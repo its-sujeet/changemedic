@@ -249,6 +249,18 @@ webhooks, deploys, pulse probes). Set `monitoring.serviceMonitor.enabled=true`
 to have Prometheus scrape it; `deploy/monitoring/changemedic-admin.json` and the
 updated `grafana-dashboard.json` are the admin and client dashboards.
 
+### Dashboards in the console, scoped to the viewer
+
+Grafana is the operator surface; the console has its own copy of both dashboards
+over the same PromQL, so a number cannot disagree between them. Press `d` (or the
+topbar *dashboards* link): a client sees one section — the project they were
+invited to, 10 panels of workload and incident history; an admin sees that project
+*and* the **ChangeMedic control plane**, 9 panels of the service investigating
+itself. The scope is built server-side from the project row (`auth.assert_project`),
+so editing the URL cannot widen it: `GET /dashboards/control-plane` answers `403`
+for a client and another project answers `404`. An unreachable Prometheus is
+reported on the panel, not as a broken page.
+
 ## Any-cluster install
 
 ChangeMedic has no Minikube-specific dependency. On EKS, k3s, or any cluster

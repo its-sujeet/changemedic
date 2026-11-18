@@ -11,6 +11,8 @@
 #      selected is the silent failure this script exists to catch)
 #   3. cm_* series and the demo workload's own series exist
 #   4. Grafana serves both provisioned dashboards, and every panel returns data
+#   5. the console's dashboards return the same panels, scoped to the caller
+#      (set CM_API_URL, or this section is skipped)
 #
 # Exit code is non-zero if any check fails, so it can gate a release.
 set -uo pipefail
@@ -19,6 +21,10 @@ PROM="${CM_PROM_URL:-http://127.0.0.1:9090}"
 GRAFANA="${CM_GRAFANA_URL:-http://127.0.0.1:3000}"
 GRAFANA_USER="${CM_GRAFANA_USER:-admin}"
 GRAFANA_PASSWORD="${CM_GRAFANA_PASSWORD:-changemedic-grafana}"
+
+CM_API="${CM_API_URL:-}"
+CM_ADMIN_EMAIL="${CM_ADMIN_EMAIL:-admin@changemedic.local}"
+CM_ADMIN_PASSWORD="${CM_ADMIN_PASSWORD:-cm-admin-2026}"
 
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
@@ -123,6 +129,103 @@ print(f"  {'ok  ' if not empty else 'FAIL'} {dashboard['title']}: "
 sys.exit(1 if empty else 0)
 PY
 done
+
+note "== console dashboards"
+if [ -z "$CM_API" ]; then
+  note "  skip (set CM_API_URL=http://127.0.0.1:8083 after port-forwarding the API)"
+elif ! curl -fsS "$CM_API/healthz" >/dev/null 2>&1; then
+  bad "API not reachable at $CM_API"
+else
+  ok "API at $CM_API"
+  python3 - "$CM_API" "$CM_ADMIN_EMAIL" "$CM_ADMIN_PASSWORD" "verify-$$-$RANDOM@example.com" <<'PY' || FAILED=1
+import json, sys, urllib.error, urllib.request
+from http.cookiejar import CookieJar
+
+api, email, password, client_email = sys.argv[1:5]
+fails = []
+
+def session():
+    jar = CookieJar()
+    return urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+
+def call(opener, path, body=None, headers=None):
+    data = json.dumps(body).encode() if body is not None else None
+    request = urllib.request.Request(
+        api.rstrip("/") + path, data=data,
+        headers={"content-type": "application/json", **(headers or {})},
+        method="POST" if body is not None else "GET",
+    )
+    try:
+        with opener.open(request) as response:
+            return response.status, json.loads(response.read() or b"{}")
+    except urllib.error.HTTPError as exc:
+        raw = exc.read()
+        try:
+            return exc.code, json.loads(raw or b"{}")
+        except ValueError:
+            return exc.code, {}
+
+def check(condition, message):
+    print(f"  {'ok  ' if condition else 'FAIL'} {message}")
+    if not condition:
+        fails.append(message)
+
+admin = session()
+status, me = call(admin, "/auth/login", {"email": email, "password": password})
+check(status == 200, f"admin login ({status})")
+csrf = me.get("csrf_token") or ""
+
+status, projects = call(admin, "/projects")
+ids = [p["id"] for p in projects] if isinstance(projects, list) else []
+check(status == 200 and bool(ids), f"admin sees {len(ids)} project(s)")
+if not ids:
+    sys.exit(1)
+project = ids[0]
+
+status, body = call(admin, f"/dashboards/projects/{project}")
+panels = body.get("panels") or []
+check(status == 200 and len(panels) == 10 and body.get("available") is True,
+      f"project dashboard {project}: {len(panels)}/10 panels, available={body.get('available')}")
+
+status, body = call(admin, "/dashboards/control-plane")
+panels = body.get("panels") or []
+check(status == 200 and len(panels) == 9 and body.get("available") is True,
+      f"control-plane dashboard: {len(panels)}/9 panels, available={body.get('available')}")
+
+anon = session()
+status, _ = call(anon, f"/dashboards/projects/{project}")
+check(status == 401, f"anonymous project dashboard is refused ({status})")
+
+status, invite = call(
+    admin, "/auth/invites",
+    {"email": client_email, "role": "client", "project_ids": [project]},
+    {"X-CSRF-Token": csrf},
+)
+check(status == 201, f"invite created for {client_email} ({status})")
+if status == 201:
+    client = session()
+    status, signed = call(
+        client, "/auth/signup",
+        {"token": invite["token"], "email": client_email, "password": "verify-long-enough"},
+    )
+    check(status == 200 and signed.get("user", {}).get("projects") == [project],
+          f"client signed up, scoped to {project} ({status})")
+
+    status, body = call(client, f"/dashboards/projects/{project}")
+    check(status == 200 and len(body.get("panels") or []) == 10,
+          f"client reads their own dashboard ({status})")
+
+    status, _ = call(client, "/dashboards/control-plane")
+    check(status == 403, f"client is refused the control plane ({status})")
+
+    others = [i for i in ids if i != project]
+    if others:
+        status, _ = call(client, f"/dashboards/projects/{others[0]}")
+        check(status == 404, f"client is refused another project, {others[0]} ({status})")
+
+sys.exit(1 if fails else 0)
+PY
+fi
 
 echo
 if [ "$FAILED" -eq 0 ]; then echo "monitoring verified"; else echo "monitoring NOT verified"; fi

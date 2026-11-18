@@ -251,6 +251,24 @@
     color: var(--faint); font-size: 11.5px; overflow-wrap: anywhere;
   }
 
+  /* ---------- dashboards ---------- */
+  .dash-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(232px, 1fr));
+    gap: 10px; padding: 12px 15px 15px;
+  }
+  .panel { border: 1px solid var(--line); border-radius: 9px; padding: 9px 11px 10px; background: rgba(255,255,255,.012); min-width: 0; }
+  .panel-head { display: flex; align-items: baseline; gap: 8px; }
+  .panel-head .ptitle { font-size: 11.5px; color: var(--dim); }
+  .panel-head .pcur { margin-left: auto; font-family: var(--mono); font-size: 14px; font-weight: 600; color: var(--fg); white-space: nowrap; }
+  .spark { width: 100%; height: 34px; display: block; margin: 7px 0 3px; overflow: visible; }
+  .spark path { fill: none; stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+  .plegend { display: grid; gap: 2px; }
+  .plegend .row { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--dim); min-width: 0; }
+  .plegend .row .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .plegend .swatch { width: 7px; height: 7px; border-radius: 2px; flex: none; }
+  .plegend .val { margin-left: auto; font-family: var(--mono); color: var(--fg); white-space: nowrap; }
+  .panel .pnote { color: var(--faint); font-size: 11px; margin-top: 7px; }
+
   /* verdict */
   .verdict { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 0; }
   .verdict-main { padding: 18px 20px; border-right: 1px solid var(--line); }
@@ -703,6 +721,7 @@
     <a href="#" id="signout" hidden title="Sign out">sign out</a>
     <span class="chip" id="poll-chip"><span class="dot" id="poll-dot"></span><span id="polled">—</span></span>
     <span class="sep"></span>
+    <a href="#/dashboards" id="dash-link" title="Dashboards (d)">dashboards</a>
     <a href="/docs" title="OpenAPI docs">api</a>
     <a href="/metrics" title="Prometheus metrics">metrics</a>
     <a href="#" id="grafana-link" hidden title="Open Grafana">grafana</a>
@@ -910,6 +929,10 @@ const state = {
   commitsFor: null,
   commitsQuery: "",
   commitsBranch: "all",
+  // Dashboards: the project's own panels, and (admins only) the control plane.
+  // Kept out of the incident poll's signature so a chart tick does not force a
+  // re-render of everything else.
+  dash: { at: 0, project: null, cp: null, error: null, loading: false },
 };
 
 // ---------------------------------------------------------------------------
@@ -2424,6 +2447,188 @@ function projectPage() {
 }
 
 // ---------------------------------------------------------------------------
+// dashboards: the project's panels, and the control plane for an admin
+// ---------------------------------------------------------------------------
+// The scope is decided by the server (GET /dashboards/... builds its PromQL from
+// the project row the signed-in actor may see), so this view has nothing to
+// filter: it draws what it is given. A developer therefore cannot widen the
+// page by editing the hash or a query parameter — the worst they can do is fail
+// to see a project they were not invited to.
+const SERIES_COLORS = ["var(--accent)", "var(--warn)", "var(--ok)", "var(--bad)", "var(--accent-2)", "var(--info)"];
+
+async function loadDashboards(force) {
+  if (!force && Date.now() - state.dash.at < 12000) return;
+  state.dash.loading = true;
+  const jobs = [];
+  if (isAdmin()) {
+    jobs.push(api("/dashboards/control-plane").then((d) => { state.dash.cp = d; }));
+  } else {
+    state.dash.cp = null;
+  }
+  if (state.project) {
+    jobs.push(api("/dashboards/projects/" + encodeURIComponent(state.project))
+      .then((d) => { state.dash.project = d; })
+      .catch((err) => { state.dash.project = { available: false, detail: err.message, panels: [] }; }));
+  } else {
+    state.dash.project = null;
+  }
+  try {
+    await Promise.all(jobs);
+    state.dash.at = Date.now();
+    state.dash.error = null;
+  } catch (err) {
+    state.dash.error = err.message;
+  } finally {
+    state.dash.loading = false;
+  }
+}
+
+function fmtUnit(value, unit) {
+  if (value == null || !isFinite(value)) return "—";
+  const v = Number(value);
+  if (unit === "percentunit") return (v * 100).toFixed(v >= 0.1 ? 0 : 1) + "%";
+  if (unit === "reqps") return v.toFixed(2) + "/s";
+  if (unit === "s") return v < 1 ? Math.round(v * 1000) + "ms" : v.toFixed(2) + "s";
+  if (unit === "bytes") {
+    const units = ["B", "KiB", "MiB", "GiB"];
+    let n = Math.abs(v), i = 0;
+    while (n >= 1024 && i < units.length - 1) { n /= 1024; i += 1; }
+    return (v < 0 ? "-" : "") + n.toFixed(n >= 100 || i === 0 ? 0 : 1) + " " + units[i];
+  }
+  if (Math.abs(v) >= 1000) return Math.round(v).toLocaleString();
+  return v >= 10 ? Math.round(v).toLocaleString() : v.toFixed(v === Math.round(v) ? 0 : 2);
+}
+
+// One SVG per panel, all series on a common y-scale so their heights can be
+// compared. Index-based x: the samples in a range query are evenly spaced, and
+// that keeps a gap (a restart) from being drawn as a straight line.
+function sparkline(series) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("class", "spark");
+  svg.setAttribute("viewBox", "0 0 100 30");
+  svg.setAttribute("preserveAspectRatio", "none");
+  svg.setAttribute("role", "img");
+  const values = series.flatMap((s) => s.points.map((p) => p[1]));
+  if (!values.length) return svg;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || Math.max(Math.abs(max), 1) * 0.02;
+  const longest = Math.max(...series.map((s) => s.points.length));
+  series.forEach((line, index) => {
+    if (!line.points.length) return;
+    const path = document.createElementNS(ns, "path");
+    const step = longest > 1 ? 100 / (longest - 1) : 0;
+    const d = line.points.map((point, i) => {
+      const x = (i * step).toFixed(2);
+      const y = (28 - ((point[1] - min) / span) * 26).toFixed(2);
+      return (i ? "L" : "M") + x + " " + y;
+    }).join(" ");
+    path.setAttribute("d", d);
+    path.setAttribute("stroke", SERIES_COLORS[index % SERIES_COLORS.length]);
+    svg.append(path);
+  });
+  return svg;
+}
+
+function panelCard(panel) {
+  const box = el("div", "panel");
+  const head = el("div", "panel-head");
+  head.append(el("span", "ptitle", panel.title));
+  const primary = (panel.series || [])[0];
+  if (panel.series && panel.series.length === 1) {
+    head.append(el("span", "pcur", fmtUnit(primary.current, panel.unit)));
+  } else if (panel.series && panel.series.length > 1) {
+    head.append(el("span", "pcur", panel.series.length + " series"));
+  }
+  box.append(head);
+  box.append(sparkline(panel.series || []));
+  if (!panel.series || !panel.series.length) {
+    box.append(el("div", "pnote", panel.detail || "no data in this window"));
+    return box;
+  }
+  const legend = el("div", "plegend");
+  panel.series.slice(0, 6).forEach((line, index) => {
+    const row = el("div", "row");
+    const swatch = el("span", "swatch");
+    swatch.style.background = SERIES_COLORS[index % SERIES_COLORS.length];
+    row.append(swatch);
+    row.append(el("span", "lbl", line.label));
+    row.append(el("span", "val", fmtUnit(line.current, panel.unit)));
+    legend.append(row);
+  });
+  if (panel.series.length > 6) legend.append(el("div", "row", "+" + (panel.series.length - 6) + " more"));
+  box.append(legend);
+  return box;
+}
+
+function dashSection(title, subtitle, data) {
+  const card = section(title, data ? chip(ago(data.collected_at || new Date().toISOString())) : chip("loading"));
+  if (subtitle) {
+    const sub = el("div", "card-body");
+    sub.style.padding = "0 15px 10px";
+    sub.append(el("div", "pnote", subtitle));
+    card.append(sub);
+  }
+  if (!data) {
+    card.append(el("div", "card-body muted", "Loading…"));
+    return card;
+  }
+  if (!data.available) {
+    card.append(el("div", "card-body muted", data.detail || "Prometheus has nothing to say"));
+    return card;
+  }
+  const grid = el("div", "dash-grid");
+  for (const panel of data.panels || []) grid.append(panelCard(panel));
+  card.append(grid);
+  return card;
+}
+
+function dashboardsPage() {
+  const wrap = clear($("#wrap"));
+  const head = el("div", "head");
+  const top = el("div", "head-top");
+  const box = el("div");
+  box.append(el("h1", "head-title", "Dashboards"));
+  const sub = el("div", "head-sub");
+  sub.append(el("span", "faint", "the same PromQL as Grafana, scoped to who is signed in"));
+  box.append(sub);
+  top.append(box);
+  head.append(top);
+  wrap.append(head);
+
+  if (state.dash.error) {
+    wrap.append(el("div", "empty", "Cannot load dashboards: " + state.dash.error));
+    return;
+  }
+  const project = currentProject();
+  const grid = el("div", "grid");
+
+  // Developer surface first: their project, and only their project.
+  if (project) {
+    grid.append(dashSection(
+      project.name || project.id,
+      project.service + " @ " + project.namespace + " · selected in the sidebar",
+      state.dash.project,
+    ));
+  } else if (!isAdmin()) {
+    const empty = el("div", "empty");
+    empty.append(el("div", "big", "No project yet"));
+    empty.append(el("div", null, "A dashboard needs a project. Ask an admin to invite you to one."));
+    grid.append(empty);
+  }
+
+  if (isAdmin()) {
+    grid.append(dashSection(
+      "ChangeMedic control plane",
+      "the service investigating itself: request rate, stages, incidents, remediations",
+      state.dash.cp,
+    ));
+  }
+  wrap.append(grid);
+}
+
+// ---------------------------------------------------------------------------
 // developer onboarding: github, agent, pulse
 // ---------------------------------------------------------------------------
 function resetIntegrations() {
@@ -3359,8 +3564,10 @@ async function loadProjects() {
 
 function switchProject(slug) {
   if (!slug || slug === state.project) return;
+  const stay = state.view === "dashboard";
   state.project = slug;
-  state.view = "incidents";
+  state.view = stay ? "dashboard" : "incidents";
+  if (stay) { state.dash.at = 0; state.dash.project = null; }
   state.selected = null;
   state.detail = null;
   state.signature = "";
@@ -3629,6 +3836,20 @@ async function load() {
       return;
     }
 
+    if (state.view === "dashboard") {
+      state.selected = null;
+      state.detail = null;
+      state.incidents = await api("/incidents?limit=100" + (state.project ? "&project=" + encodeURIComponent(state.project) : ""));
+      await loadDashboards();
+      dashboardsPage();
+      renderList();
+      syncHash();
+      state.lastPoll = new Date();
+      $("#polled").textContent = "polled " + state.lastPoll.toISOString().slice(11, 19) + "Z";
+      $("#clock").textContent = state.lastPoll.toISOString().slice(11, 19) + "Z";
+      return;
+    }
+
     // A deep link may name an incident without naming its project; the incident
     // is the authority on which ledger it belongs to.
     if (state.pendingIncident) {
@@ -3707,6 +3928,10 @@ function updateClocks() {
 }
 
 function nextDelay() {
+  // A dashboard is 19 range queries; it does not need the incident poll's 5 s
+  // cadence, and hammering Prometheus from an idle tab is how a demo cluster
+  // falls over.
+  if (state.view === "dashboard") return 15000;
   if (state.busy.size || Date.now() < state.fastUntil) return 1200;
   const stages = (state.detail && state.detail.stages) || [];
   if (stages.some((s) => s.status === "running")) return 1500;
@@ -3740,6 +3965,8 @@ function syncHash() {
   let wanted = "#/";
   if (state.view === "commits") {
     wanted = slug ? "#/projects/" + slug + "/commits" : "#/";
+  } else if (state.view === "dashboard") {
+    wanted = slug ? "#/projects/" + slug + "/dashboard" : "#/dashboards";
   } else if (state.view === "project") {
     wanted = slug ? "#/projects/" + slug : "#/";
   } else if (state.selected) {
@@ -3756,6 +3983,9 @@ function route() {
   if (m) return { project: decodeURIComponent(m[1]), incident: decodeURIComponent(m[2]), commits: false };
   m = /^#\/projects\/([^/?#]+)\/commits/.exec(hash);
   if (m) return { project: decodeURIComponent(m[1]), incident: null, commits: true };
+  m = /^#\/projects\/([^/?#]+)\/dashboard/.exec(hash);
+  if (m) return { project: decodeURIComponent(m[1]), incident: null, dash: true };
+  if (/^#\/dashboards/.test(hash)) return { project: null, incident: null, dash: true };
   m = /^#\/projects\/([^/?#]+)/.exec(hash);
   if (m) return { project: decodeURIComponent(m[1]), incident: null, commits: false };
   m = /^#\/incidents\/([^/?#]+)/.exec(hash);
@@ -3971,7 +4201,12 @@ document.addEventListener("keydown", (event) => {
   }
   if (event.key === "r") {
     state.signature = "";
+    if (state.view === "dashboard") state.dash.at = 0;
     load();
+  }
+  if (event.key === "d") {
+    event.preventDefault();
+    location.hash = state.project ? "#/projects/" + state.project + "/dashboard" : "#/dashboards";
   }
   if (event.key === "j" || event.key === "k") {
     const rows = state.incidents.filter((i) => filterMatch(i) && searchMatch(i));
@@ -3986,6 +4221,22 @@ window.addEventListener("hashchange", () => {
   const next = route();
   if (next.commits) {
     if (state.view !== "commits" || state.project !== next.project) showCommits(next.project);
+    return;
+  }
+  if (next.dash) {
+    if (next.project && next.project !== state.project) {
+      state.project = next.project;
+      state.checks = null;
+      resetIntegrations();
+      renderProjectBar();
+    }
+    state.view = "dashboard";
+    state.selected = null;
+    state.detail = null;
+    document.body.classList.add("detail-open");
+    stopPulse();
+    state.dash.at = 0;
+    load();
     return;
   }
   if (next.project && next.project !== state.project) {
@@ -4023,7 +4274,9 @@ window.addEventListener("resize", () => {
 // Start
 const initialRoute = route();
 if (initialRoute.project) state.project = initialRoute.project;
-if (initialRoute.incident) {
+if (initialRoute.dash) {
+  state.view = "dashboard";
+} else if (initialRoute.incident) {
   state.selected = initialRoute.incident;
   state.view = "incidents";
   if (!initialRoute.project) state.pendingIncident = initialRoute.incident;

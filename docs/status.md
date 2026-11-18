@@ -7,15 +7,16 @@ Last updated: 2026-11-18
 **P0 skeleton**, **P1 ledger + webhooks**, **P2 collectors + capsule** and
 **P3 correlator**, **P4 reproduction**, **P5 remediation + verification**, **P6
 report + promotion gate**, **P7 metrics + console**, **P8 evaluation**, **P9
-projects**, **P10 developer onboarding**, **P11 production surface** and **P12
-the monitoring stack** are done and verified on a live cluster. Everything below
-was observed, not assumed; `docs/evaluation.md` holds the five-scenario run.
+projects**, **P10 developer onboarding**, **P11 production surface**, **P12
+the monitoring stack** and **P13 scoped dashboards in the console** are done and
+verified on a live cluster. Everything below was observed, not assumed;
+`docs/evaluation.md` holds the five-scenario run.
 
 ## Verified working
 
 | Check | Result |
 |---|---|
-| `pytest services` | 203 passed |
+| `pytest services` | 242 passed |
 | `ruff check .` | clean |
 | `helm lint` both charts | pass |
 | `helm template` for S1–S5 overlays | pass |
@@ -556,6 +557,30 @@ Bugs this run exposed, all fixed in the same commit:
 | 6 | Stage 8 failed every *correct* rollback (`84% of None replayed request(s) fail`) | verification read the same 5m Prometheus window that still contained the pre-fix minutes, and printed a request count Prometheus does not report | `verify_settle_seconds` (75) then `verify_window` (1m) so the reading covers post-fix traffic only; `traffic_verdict` says "error rate over the last 60s (prometheus measurement)" |
 | 7 | After the fix, stage 8 reported "no error-rate series" on a healthy service | `rate(http_requests_total{status=~"5.."})` has **no series** when nothing fails, and the absent numerator was read as "unmeasurable" | the denominator (request rate) decides whether anything was measured; an absent 5xx numerator is `0.0` (`test_prometheus_with_traffic_and_no_failures_reads_as_a_zero_error_rate`) |
 
+
+## P13 — dashboards in the console, scoped to the viewer (done, 2026-11-18)
+
+Grafana is the operator's surface, and it stays that way. It is not the developer
+surface: its variables are editable textboxes, so anyone who can open the client
+dashboard can retype `$namespace` and read another project's series. The console
+therefore does not embed or proxy Grafana. It asks ChangeMedic for the same
+panels over the same PromQL, and the server builds each query from the project
+row the signed-in actor is allowed to see — there is no parameter to widen.
+
+| Check | Result |
+|---|---|
+| `GET /dashboards/projects/{slug}` | 10 panels (requests, error rate, latency, restarts, memory, replicas, plus incidents/deploys/pulses/remediations for that project); member of the project or admin |
+| `GET /dashboards/control-plane` | 9 panels of ChangeMedic's own `cm_*` metrics (HTTP rate/p95/5xx by route, incidents, stage p95, remediations, webhooks, pulse, memory); `require_admin` |
+| Scope comes from the database | `project_panels()` interpolates `namespace`, `service` and project id from the row; `_SAFE_NAME` refuses anything that is not a k8s name instead of escaping it |
+| Live: admin | project dashboard 200 with 10/10 panels available, control plane 200 with 9/9 (17 routes, 8 latency series, 4 stages) |
+| Live: invited client | own project 200 (10/10), control plane **403** (`admin role required`), another project **404**, anonymous **401** |
+| Live: console | `#/dashboards` and `#/projects/<slug>/dashboard`, `d` shortcut; a client renders one section (their project), an admin renders two (project + *ChangeMedic control plane*); 15 s poll, zero console errors |
+| Tests | `tests/test_dashboards.py` — queries pinned to the row, client 404/403, admin-only, Prometheus unconfigured and unreachable, unsafe stored name, window bounds |
+| Re-runnable proof | `CM_API_URL=http://127.0.0.1:8083 ./scripts/verify-monitoring.sh` — logs in, checks 10/10 and 9/9, then invites a fresh client and asserts 200 / 403 / 404 |
+
+The console remains one static file with no CDN and no build step; the panels are
+plain SVG drawn from `/dashboards/...`, and an unreachable Prometheus is a panel
+detail on the page, never a 500.
 
 ## Remaining work
 

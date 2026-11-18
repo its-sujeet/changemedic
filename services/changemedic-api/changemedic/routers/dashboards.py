@@ -1,0 +1,71 @@
+"""Role-scoped dashboard data for the console.
+
+Two endpoints, two audiences:
+
+  ``GET /dashboards/projects/{slug}``  a client's own project — the workload's
+                                       metrics plus that project's incidents,
+                                       deploys, pulses and remediations
+  ``GET /dashboards/control-plane``    ChangeMedic itself — admin only
+
+The scope is decided here, not by the caller: the project's namespace, service
+and id come from the database row the actor is allowed to see. There is no
+`?namespace=` to edit, so a developer cannot widen their own view by changing
+the URL.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy.orm import Session
+
+from .. import auth, dashboards
+from ..config import get_settings
+from ..db import get_db
+
+router = APIRouter(prefix="/dashboards", tags=["dashboards"])
+
+
+@router.get("/control-plane")
+def control_plane(
+    window: str = Query(dashboards.RANGE_WINDOW),
+    step: str = Query(dashboards.RANGE_STEP),
+    actor: auth.Actor = Depends(auth.require_admin),
+) -> dict[str, Any]:
+    """ChangeMedic's own numbers. The admin dashboard, without Grafana."""
+    return dashboards.collect(
+        dashboards.control_plane_panels(),
+        settings=get_settings(),
+        window=window,
+        step=step,
+    )
+
+
+@router.get("/projects/{slug}")
+def project_dashboard(
+    slug: str,
+    window: str = Query(dashboards.RANGE_WINDOW),
+    step: str = Query(dashboards.RANGE_STEP),
+    actor: auth.Actor = Depends(auth.get_actor),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """One project's dashboard for a member of that project (admins: any)."""
+    project = auth.assert_project(db, actor, slug)
+    try:
+        panels = dashboards.project_panels(
+            namespace=project.namespace,
+            service=project.service,
+            project=project.id,
+        )
+    except ValueError as exc:  # a stored name PromQL cannot be built from
+        return {
+            "source": "prometheus",
+            "available": False,
+            "detail": str(exc),
+            "window": window,
+            "step": step,
+            "collected_at": "",
+            "panels": [],
+        }
+    return dashboards.collect(panels, settings=get_settings(), window=window, step=step)

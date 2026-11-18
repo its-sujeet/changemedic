@@ -21,7 +21,7 @@ Status legend:
 | 2 | *Correlate application failures with deployment changes* | `changeset.py` diffs the last-good and current ledger rows; `correlate/` scores the diff against the observed fault; `routers/integrations.py` links commits to the same-SHA ledger revision | Incident classified `code_regression` (`confidence` recorded) from a single image-tag change | **verified** |
 | 3 | *Reproduce selected failures in isolated environments* | `reproduce.py`: plan → guardrail check → a fresh `cm-repro-<incident>` namespace with a deny-all NetworkPolicy → replay the failing manifest → run the project's probe → tear down | Live run: stage 6 reported `code_regression reproduced in cm-repro-20261118-060144-dece`, then the namespace was deleted. Refused (stage 6 `skipped`) when the namespace is outside `guardrails.allowed_namespaces`, the image is not pinned, no probe exists, or the manifest carries no workload | **verified** |
 | 4 | *Validate fixes through automated regression testing* | Stage 8: `remediation.verify` proves the observed fault gone, then replays the project's **regression suite** (`regression.py`: HTTP checks with expected status/body) | Live run: `0% error rate over the last 60s (prometheus measurement); 2/2 regression checks passed` after the rollback, incident `resolved`. A failing check fails the stage even when the fault is gone (`tests/test_regression.py`) | **verified** |
-| 5 | *Integrate Kubernetes, CI/CD, Helm, and monitoring tools* | Kubernetes API (`kube.py`), GitHub Actions + webhooks (`routers/webhooks.py`, `github.py`), Helm (`remediation.py`, chart, demo chart), Prometheus (`metrics.prometheus_reading`), Grafana (dashboards) | GitHub push `78fafff` → webhook → commit → `workflow_dispatch` deploy → ledger; `helm rollback` executed by the service | **verified** (Prometheus/Grafana: see stack table) |
+| 5 | *Integrate Kubernetes, CI/CD, Helm, and monitoring tools* | Kubernetes API (`kube.py`), GitHub Actions + webhooks (`routers/webhooks.py`, `github.py`), Helm (`remediation.py`, chart, demo chart), Prometheus (`metrics.prometheus_reading`), Grafana (dashboards), in-console dashboards (`dashboards.py`, `routers/dashboards.py`) | GitHub push `78fafff` → webhook → commit → `workflow_dispatch` deploy → ledger; `helm rollback` executed by the service | **verified** (Prometheus/Grafana: see stack table) |
 
 ## Technology stack
 
@@ -34,6 +34,7 @@ Status legend:
 | **Helm** | `deploy/charts/changemedic`; demo chart `charts/checkout-api`; `helm rollback` used as a remediation action | **verified** |
 | **Prometheus** | `metrics.py` queries it when `CM_METRICS_SOURCE=prometheus\|auto`; `templates/servicemonitor.yaml` exposes `cm_*`; `demo-podmonitor.yaml` scrapes the demo workloads; `prometheus-rules.yaml` fires the six scenarios | **verified** — kube-prometheus-stack 93.4.0 installed with `deploy/monitoring/stack-values.yaml`; `scripts/verify-monitoring.sh` reports 3/3 scrape targets up, 6/6 rules loaded, 362 `cm_*` series, 7 demo `http_requests_total` series. `HighErrorRate` fired and opened incident `inc-20261118-073538-b00b`, and stage 2 read the error rate from Prometheus (`source: prometheus`, `window_seconds: 300`) |
 | **Grafana** | `deploy/monitoring/changemedic-admin.json`, `grafana-dashboard.json`, loaded by the Grafana sidecar | **verified** — both dashboards provisioned in the live Grafana; `scripts/verify-monitoring.sh` queries every panel through `/api/ds/query` and requires data: 10/10 client panels and 9/9 admin panels returned series |
+| **Scoped dashboards in the console** | `dashboards.py` (same PromQL as the two Grafana dashboards), `routers/dashboards.py` (`/dashboards/projects/{slug}`, `/dashboards/control-plane`) | **verified** — the scope is built from the project row, not from a request parameter. Live: admin gets 10 project panels and 9 control-plane panels; an invited client gets their own project (200) and is refused the control plane (403) and another project (404); `verify-monitoring.sh` re-runs all of it |
 
 ## What the synopsis promises that the build does *more* than it
 
@@ -73,9 +74,12 @@ Status legend:
    passed`.
 9. **Metrics** — `http://<host>:30080/metrics/` shows `cm_incidents_total`,
    `cm_monitor_checks_total`, `cm_deployments_total`, stage histograms.
-10. **Grafana** — open the *ChangeMedic — client project* dashboard: the same
-    incident is a 5xx spike in *Error rate*, and the admin dashboard shows the
-    pipeline stages, remediation outcome and webhook volume for it.
+10. **Dashboards** — press `d` (or the topbar *dashboards* link): a developer
+    sees exactly one section, their own project's panels; an admin sees the
+    project *and* **ChangeMedic control plane** (request rate, stage p95,
+    incidents, remediations, webhooks, pulse, memory). Then open the same panels
+    in Grafana: the numbers agree because the PromQL is the same.
 11. **Proof, not assertion** — `./scripts/verify-monitoring.sh` re-checks
-    targets, loaded rules, series and every dashboard panel, and exits non-zero
-    if any of it is missing.
+    targets, loaded rules, series, every Grafana panel, the console's panels,
+    and that a client is refused the control plane, and exits non-zero if any
+    of it is missing.

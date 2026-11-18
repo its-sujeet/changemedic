@@ -14,6 +14,25 @@ These files are for the cluster that has a monitoring stack:
 | `changemedic-admin.json` | Admin dashboard: HTTP rate/latency/5xx, incident rate, stage p95, remediation outcomes, webhook volume, pulse probes, control-plane memory. Uses the `cm_*` metrics exported by ChangeMedic. |
 | `grafana-dashboard.json` | Client dashboard: requests by status, error rate (the series the `code_regression` rule reads), latency, restarts, memory against limit, replicas — plus incidents, deploys, pulse and remediation for one project, selected with the `namespace`/`service`/`project` variables. |
 
+## The same panels inside ChangeMedic
+
+Grafana is the operator surface. It is not the developer surface: the variables
+above are editable, so a client who can open the dashboard can retype them and
+read another project. The console therefore serves its own copy of these panels
+from `services/changemedic-api/changemedic/dashboards.py`, with the *same* PromQL:
+
+| endpoint | who | panels |
+|---|---|---|
+| `GET /dashboards/projects/{slug}` | a member of that project, or an admin | 10: requests, error rate, latency, restarts, memory, replicas, incidents, deploys, pulses, remediations |
+| `GET /dashboards/control-plane` | admin only (`403` otherwise) | 9: route rate/p95/5xx, incidents, stage p95, remediations, webhooks, pulse, memory |
+
+The scope is not a filter: the queries are built from the project row the actor
+may see (`auth.assert_project`), so there is no request parameter that widens
+them, and a stored name that cannot be a Kubernetes name is refused instead of
+interpolated. An unreachable Prometheus is reported per panel, not as an error
+page. Console routes: `#/dashboards` and `#/projects/<slug>/dashboard` (`d`).
+
+
 ## Install
 
 ```bash
@@ -69,11 +88,15 @@ It checks, in the order that failures become confusing:
    with 0 unhealthy rules;
 3. `cm_*`, `http_requests_total{namespace="demo"}` and cAdvisor series exist;
 4. Grafana serves both dashboards and every panel returns data through
-   `/api/ds/query` — 10/10 client and 9/9 admin on the reference run.
+   `/api/ds/query` — 10/10 client and 9/9 admin on the reference run;
+5. with `CM_API_URL` set, ChangeMedic's own dashboards return the same counts,
+   and a freshly invited client is refused the control plane (`403`) and another
+   project (`404`).
 
 Exit code is non-zero on any failure, so it can gate a release. Override
-`CM_PROM_URL`, `CM_GRAFANA_URL`, `CM_GRAFANA_USER`, `CM_GRAFANA_PASSWORD` for a
-remote install.
+`CM_PROM_URL`, `CM_GRAFANA_URL`, `CM_GRAFANA_USER`, `CM_GRAFANA_PASSWORD`,
+`CM_API_URL`, `CM_ADMIN_EMAIL`, `CM_ADMIN_PASSWORD` for a remote install.
+`kubectl -n changemedic port-forward svc/changemedic 8083:80 &` is the API.
 
 ## Notes that cost time to learn
 

@@ -16,7 +16,7 @@ from . import monitor, telemetry
 from .config import get_settings
 from .db import SessionLocal, init_db
 from .projects import ensure_default_project
-from .routers import auth, demo, health, incidents, integrations, projects, webhooks
+from .routers import auth, dashboards, demo, health, incidents, integrations, projects, webhooks
 
 logging.basicConfig(
     level=logging.INFO,
@@ -85,6 +85,7 @@ def create_app() -> FastAPI:
     app.include_router(projects.router)
     app.include_router(integrations.router)
     app.include_router(incidents.router)
+    app.include_router(dashboards.router)
     app.mount("/metrics", make_asgi_app())
 
     @app.get("/", include_in_schema=False)
