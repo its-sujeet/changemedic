@@ -1,4 +1,4 @@
-# Observability wiring (optional on Minikube, expected on EKS)
+# Observability wiring
 
 ChangeMedic works without any of this: `CM_METRICS_SOURCE=auto` falls back to a
 bounded replay against the live service when Prometheus has nothing to say, and
@@ -8,74 +8,87 @@ These files are for the cluster that has a monitoring stack:
 
 | file | what it is |
 |---|---|
-| `prometheus-rules.yaml` | `PrometheusRule` for the five scenarios + the error-rate alert. Each rule labels the alert with `service` and `namespace`, which is all ChangeMedic's webhook reads. |
+| `stack-values.yaml` | Ready-made `kube-prometheus-stack` values for a small single node: 7-day retention, namespace-wide ServiceMonitor/PodMonitor/PrometheusRule discovery, a receiver named `null` for cluster noise, and an Alertmanager child route that forwards only `service=~"checkout-api\|payments-api"` to `/webhooks/alertmanager`. |
+| `prometheus-rules.yaml` | `PrometheusRule` for the five scenarios + `HighErrorRate`. Every alert labels itself with `service` and `namespace` — the two labels ChangeMedic's webhook reads — and `service` comes from the workload, not from a hard-coded name. |
+| `demo-podmonitor.yaml` | Two `PodMonitor`s that scrape the demo workloads' `/metrics` and relabel `service=<name>` onto every series, so one alert rule works for both. |
 | `changemedic-admin.json` | Admin dashboard: HTTP rate/latency/5xx, incident rate, stage p95, remediation outcomes, webhook volume, pulse probes, control-plane memory. Uses the `cm_*` metrics exported by ChangeMedic. |
-| `grafana-dashboard.json` | Client dashboard: panels for the demo workload — requests by status, error rate (the series the `code_regression` rule reads), latency, restarts, memory against limit, replicas — plus incidents, deploys, pulse and remediation for one project, selected with the `namespace`/`service`/`project` variables. |
-| `stack-values.yaml` | Ready-made `kube-prometheus-stack` values for a single-node k3s: 7-day retention on `local-path`, namespace-wide ServiceMonitor discovery, and an Alertmanager webhook pointed at `/webhooks/alertmanager`. |
+| `grafana-dashboard.json` | Client dashboard: requests by status, error rate (the series the `code_regression` rule reads), latency, restarts, memory against limit, replicas — plus incidents, deploys, pulse and remediation for one project, selected with the `namespace`/`service`/`project` variables. |
 
-## Installing on k3s / EC2 (~1.5 GB, the deployment in `docs/status.md`)
+## Install
 
 ```bash
 helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
 helm repo update
 
+# k3s / EC2
 helm upgrade --install monitoring prometheus-community/kube-prometheus-stack \
-  -n monitoring --create-namespace -f deploy/monitoring/stack-values.yaml --timeout 10m
+  -n monitoring --create-namespace -f deploy/monitoring/stack-values.yaml --timeout 15m
 
-kubectl apply -f deploy/monitoring/prometheus-rules.yaml
+# minikube: the file asks for k3s's `local-path` class, the local cluster has `standard`
+#   ... --set prometheus.prometheusSpec.storageSpec.volumeClaimTemplate.spec.storageClassName=standard
+
+# rules and pod monitors MUST be created in the monitoring namespace: the
+# operator only looks for them there, and one applied to `default` is accepted
+# by the API and then silently never evaluated.
+kubectl apply -n monitoring -f deploy/monitoring/prometheus-rules.yaml
+kubectl apply -f deploy/monitoring/demo-podmonitor.yaml
+
+# dashboards are picked up by the Grafana sidecar, which watches for this label
 kubectl create configmap changemedic-dashboards -n monitoring \
   --from-file=changemedic-demo.json=deploy/monitoring/grafana-dashboard.json \
-  --from-file=changemedic-admin.json=deploy/monitoring/changemedic-admin.json
-kubectl label configmap changemedic-dashboards -n monitoring grafana_dashboard=1
+  --from-file=changemedic-admin.json=deploy/monitoring/changemedic-admin.json \
+  --dry-run=client -o yaml | kubectl apply -f -
+kubectl label configmap changemedic-dashboards -n monitoring grafana_dashboard=1 --overwrite
 
-# Scrape ChangeMedic's own cm_* metrics:
+# scrape ChangeMedic's own cm_* metrics
 helm upgrade changemedic deploy/charts/changemedic -n changemedic \
-  --reuse-values --set monitoring.serviceMonitor.enabled=true
+  --reuse-values --set monitoring.serviceMonitor.enabled=true --set metrics.source=prometheus
 
-kubectl -n monitoring port-forward svc/monitoring-grafana 3000:80
+kubectl -n monitoring port-forward svc/monitoring-kube-prometheus-prometheus 9090:9090 &
+kubectl -n monitoring port-forward svc/monitoring-grafana 3000:80 &
 ```
 
-Alertmanager posts to `/webhooks/alertmanager`, so the same five scenarios fire
-automatically. ChangeMedic's built-in 15 s watcher stays on as a second path:
-if Alertmanager is absent, nothing is lost.
+Grafana's admin password comes from the release:
+`kubectl -n monitoring get secret monitoring-grafana -o jsonpath='{.data.admin-password}' | base64 -d`.
+The Prometheus datasource is provisioned with uid `prometheus`; the client
+dashboard's `DS_PROMETHEUS` variable carries that uid as its `current` value, so
+panels resolve without anyone picking a datasource by hand.
 
-## Installing on Minikube (optional, ~2 GB)
+## Prove it, do not assume it
 
 ```bash
-helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
-helm repo update
-minikube -p changemedic addons enable metrics-server
-
-helm upgrade --install monitoring prometheus-community/kube-prometheus-stack \
-  -n monitoring --create-namespace \
-  --set prometheus.prometheusSpec.podMonitorSelectorNilUsesHelmValues=false \
-  --set prometheus.prometheusSpec.serviceMonitorSelectorNilUsesHelmValues=false \
-  --set prometheus.prometheusSpec.podMonitorNamespaceSelector='{}' \
-  --set grafana.sidecar.dashboards.enabled=true
-
-kubectl apply -f deploy/monitoring/prometheus-rules.yaml
-kubectl create configmap changemedic-dashboard -n monitoring \
-  --from-file=changemedic-demo.json=deploy/monitoring/grafana-dashboard.json \
-  --from-file=changemedic-admin.json=deploy/monitoring/changemedic-admin.json
-kubectl label configmap changemedic-dashboard -n monitoring grafana_dashboard=1
-
-# Let Prometheus scrape ChangeMedic's own cm_* metrics:
-helm upgrade changemedic deploy/charts/changemedic -n changemedic \
-  --set monitoring.serviceMonitor.enabled=true
-
-kubectl port-forward -n monitoring svc/monitoring-grafana 3000:80
+./scripts/verify-monitoring.sh
 ```
 
-Then point ChangeMedic at it: the chart already defaults `CM_PROMETHEUS_URL` to
-`http://prometheus-operated.monitoring.svc:9090`, and set
-`CM_METRICS_SOURCE=prometheus` to forbid the fallback probe.
+It checks, in the order that failures become confusing:
 
-Scraping: the demo chart exposes `/metrics` on the workload's own port, and the
-pod template carries `app.kubernetes.io/name: payments-api`, so a plain
-`PodMonitor` (or the annotation-based scrape config of your choice) is enough.
-With kube-prometheus-stack's default pod relabelling the series arrive with
-`namespace` and `pod` labels — which is exactly what the PromQL in
-`changemedic/metrics.py` selects on (`pod=~"payments-api-.*"`).
+1. Prometheus is reachable and the `changemedic`, `demo-workloads` and
+   `demo-payments` targets are all `up`;
+2. the `changemedic.workload` rule group is **loaded** (a `PrometheusRule` that
+   exists but was not selected is the silent failure this script exists for),
+   with 0 unhealthy rules;
+3. `cm_*`, `http_requests_total{namespace="demo"}` and cAdvisor series exist;
+4. Grafana serves both dashboards and every panel returns data through
+   `/api/ds/query` — 10/10 client and 9/9 admin on the reference run.
+
+Exit code is non-zero on any failure, so it can gate a release. Override
+`CM_PROM_URL`, `CM_GRAFANA_URL`, `CM_GRAFANA_USER`, `CM_GRAFANA_PASSWORD` for a
+remote install.
+
+## Notes that cost time to learn
+
+- `alertmanager.config.receivers` **replaces** the chart's list; the chart's
+  Watchdog route still points at a receiver named `null`. Leave `- name: "null"`
+  in the list or the operator refuses the config (`undefined receiver "null"
+  used in route`) and never creates the StatefulSet.
+- `ruleSelectorNilUsesHelmValues` defaults to `true`, which drops any
+  `PrometheusRule` without `release=monitoring`. `stack-values.yaml` sets it to
+  `false` and clears the rule namespace selector.
+- Routed noise matters: with the default single receiver, every etcd/kubelet
+  alert becomes a ChangeMedic incident. `stack-values.yaml` sends them to
+  `null` and forwards only the demo services.
+- Stage 8 must not read a window that still contains the failure. The service
+  waits `CM_VERIFY_SETTLE_SECONDS` (75) and then reads `CM_VERIFY_WINDOW` (`1m`).
 
 ## What the probe does instead
 

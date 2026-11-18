@@ -1,15 +1,15 @@
 # Status / resume note
 
-Last updated: 2026-11-17
+Last updated: 2026-11-18
 
 ## Where the project is
 
 **P0 skeleton**, **P1 ledger + webhooks**, **P2 collectors + capsule** and
 **P3 correlator**, **P4 reproduction**, **P5 remediation + verification**, **P6
 report + promotion gate**, **P7 metrics + console**, **P8 evaluation**, **P9
-projects** and **P10 developer onboarding** are done and verified on a live
-Minikube cluster. Everything below was
-observed, not assumed; `docs/evaluation.md` holds the five-scenario run.
+projects**, **P10 developer onboarding**, **P11 production surface** and **P12
+the monitoring stack** are done and verified on a live cluster. Everything below
+was observed, not assumed; `docs/evaluation.md` holds the five-scenario run.
 
 ## Verified working
 
@@ -523,6 +523,39 @@ Observed on a low-cost EC2 host (not EKS), 2026-11-17:
 | synopsis coverage | `docs/synopsis-coverage.md`: every synopsis objective and stack item mapped to code, evidence and an honest status, plus a 10-minute demonstration sequence |
 | monitoring stack ready to install | `deploy/monitoring/stack-values.yaml` (7-day retention on `local-path`, namespace-wide ServiceMonitor discovery, Alertmanager webhook to `/webhooks/alertmanager`) — Prometheus/Grafana are one `helm upgrade --install` away on the next instance |
 | demo controls | `routers/demo.py` (admin-only, `CM_DEMO_CONTROLS_ENABLED`): break/heal call the demo app's new `/control` endpoint, alert/push/deploy build the same payloads as the webhooks. Console card with 6 buttons; "Fire alert" clicked in the browser created `inc-20261117-203710-563b` with zero console errors. All actions audited |
+
+## P12 — monitoring stack installed and proven (done, 2026-11-18)
+
+The last row that read *code + docs* in `docs/synopsis-coverage.md` was
+Prometheus/Grafana. Both are now installed on the cluster and every claim about
+them is produced by a run, not by reading the manifests: `scripts/verify-monitoring.sh`
+checks targets, loaded rules, series and every dashboard panel, and exits
+non-zero if anything is missing.
+
+| Check | Result |
+|---|---|
+| Install | `helm upgrade --install monitoring prometheus-community/kube-prometheus-stack -n monitoring -f deploy/monitoring/stack-values.yaml` — chart 93.4.0 / operator v0.95.2; on minikube the Prometheus PVC class is overridden to `standard` (the file targets k3s `local-path`) |
+| Pods | operator, kube-state-metrics, node-exporter, Prometheus 2/2, Alertmanager 2/2, Grafana 3/3 Running; Prometheus PVC Bound (8Gi) |
+| Scrape targets | `changemedic` (ServiceMonitor), `demo-workloads` and `demo-payments` (new `PodMonitor`s) all `up`; 362 `cm_*` series, 7 demo `http_requests_total` series, 3 cAdvisor series |
+| Alert rules | 6 rules in `changemedic.workload` loaded, 0 unhealthy — `PodCrashLooping`, `PodOOMKilled`, `ImagePullFailing`, `ServiceHasNoEndpoints`, `HighErrorRate`, `DeploymentReplicasMismatch` |
+| Alert → incident | `failRate=1` + `image.tag=1.1.0` → `HighErrorRate{service="checkout-api"}` firing in Alertmanager → webhook → incident `inc-20261118-073538-b00b`, `trigger_source=alertmanager`, `fault_class=code_regression` (0.78) |
+| Prometheus-sourced evidence | capsule `metrics/reading.json`: `source: prometheus`, `error_rate: 0.8902`, `window_seconds: 300`, detail `PromQL over 5m against http://prometheus-operated.monitoring.svc:9090` |
+| Full chain on the alert path | re-investigate (live manifest captured) → stage 6 `code_regression reproduced in cm-repro-20261118-073538-b00b` → approved `helm rollback checkout-api -> revision 1` → stage 8 `pods Ready and 0% error rate over the last 60s (prometheus measurement); 2/2 regression checks passed` → `resolved` |
+| Grafana | both dashboards provisioned through the sidecar; `/api/ds/query` returns data for **10/10** client panels and **9/9** admin panels |
+| Bugs found by the run | see the table below |
+
+Bugs this run exposed, all fixed in the same commit:
+
+| # | Symptom | Cause | Fix |
+|---|---|---|---|
+| 1 | Alertmanager CR never reconciled: `undefined receiver "null" used in route`, no StatefulSet | `alertmanager.config.receivers` replaces the chart's default list, but the chart's Watchdog route still points at a receiver named `null` | keep a literal `"null"` receiver and route everything else there, with a child route `service=~"checkout-api\|payments-api"` → `changemedic`. Cluster noise (etcd, Watchdog) no longer creates ChangeMedic incidents |
+| 2 | `PrometheusRule` created, never evaluated | applied without `-n monitoring`, so it landed in `default`; and `ruleSelectorNilUsesHelmValues` defaults to `true`, which drops rules without `release=monitoring` | `ruleSelectorNilUsesHelmValues: false` + `ruleNamespaceSelector: {}` in `stack-values.yaml`; install docs apply the file with `-n monitoring` |
+| 3 | Every dashboard panel: "Datasource ${DS_PROMETHEUS} was not found" | the datasource template variable had no `current` value, so Grafana never resolved it | `current: {text: Prometheus, value: prometheus}`, `hide: 2` |
+| 4 | Demo workloads never scraped | they expose `/metrics` but nothing told Prometheus about them | `deploy/monitoring/demo-podmonitor.yaml` (two PodMonitors, `service` relabelled onto every series) |
+| 5 | `HighErrorRate` blamed `payments-api` whatever actually broke | rule grouped `by (namespace)` and hard-coded `service: payments-api` | group `by (namespace, service)` and label `service: '{{ $labels.service }}'` from the PodMonitor relabel |
+| 6 | Stage 8 failed every *correct* rollback (`84% of None replayed request(s) fail`) | verification read the same 5m Prometheus window that still contained the pre-fix minutes, and printed a request count Prometheus does not report | `verify_settle_seconds` (75) then `verify_window` (1m) so the reading covers post-fix traffic only; `traffic_verdict` says "error rate over the last 60s (prometheus measurement)" |
+| 7 | After the fix, stage 8 reported "no error-rate series" on a healthy service | `rate(http_requests_total{status=~"5.."})` has **no series** when nothing fails, and the absent numerator was read as "unmeasurable" | the denominator (request rate) decides whether anything was measured; an absent 5xx numerator is `0.0` (`test_prometheus_with_traffic_and_no_failures_reads_as_a_zero_error_rate`) |
+
 
 ## Remaining work
 

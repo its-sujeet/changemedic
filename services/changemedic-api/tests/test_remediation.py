@@ -567,3 +567,21 @@ def test_helm_failure_falls_back_to_the_last_good_manifest(monkeypatch):
     assert "WARNING" not in result.detail
     assert "last-good manifest" in result.detail
     assert result.evidence["helm"].startswith("helm rollback failed")
+
+
+def test_traffic_verdict_describes_a_prometheus_measurement_without_a_request_count():
+    """PromQL reports a rate over a window; there is no "20 replayed requests".
+
+    The message used to read "0% of None replayed request(s) fail", which is a
+    formatting bug that makes a correct fix look like a broken measurement.
+    """
+    from changemedic.remediation import traffic_verdict
+
+    ok, detail = traffic_verdict(
+        "code_regression",
+        {"source": "prometheus", "error_rate": 0.03, "requests": None, "window_seconds": 60},
+    )
+    assert ok is True
+    assert "None" not in detail
+    assert "last 60s" in detail
+    assert "prometheus" in detail

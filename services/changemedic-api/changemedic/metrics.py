@@ -234,25 +234,32 @@ def prometheus_reading(
 ) -> dict[str, Any] | None:
     """Query Prometheus. Returns ``None`` when it cannot answer the main question.
 
-    An error rate of zero and "Prometheus has no series" look the same in the
-    response body; the second is not a measurement of health, so it is returned
-    as ``None`` and ``auto`` falls through to the probe.
+    "No series at all" is not a measurement of health, so it is returned as
+    ``None`` and ``auto`` falls through to the probe. A healthy service is the
+    other case that used to break this: ``sum(rate(http_requests_total{status=~"5.."}))``
+    has *no* series when nothing fails, so the absent numerator has to be read as
+    zero — otherwise a clean service looks unmeasurable and stage 8 can never
+    certify a correct fix. The denominator decides whether anything was measured.
     """
     get = get or _http_get(url, timeout)
     selectors = {"ns": namespace, "svc": service, "window": window}
 
-    error_rate = _scalar(get, _ERR_RATE.format(**selectors))
-    if error_rate is None:
+    rate = _scalar(get, _REQ_RATE.format(**selectors))
+    if rate is None:
         return None
 
+    # Absent 5xx series means no failures in the window, not no data.
+    error_rate = _scalar(get, _ERR_RATE.format(**selectors))
+    if error_rate is None:
+        error_rate = 0.0
+
     p95 = _scalar(get, _P95.format(**selectors))
-    rate = _scalar(get, _REQ_RATE.format(**selectors))
     memory = _scalar(get, _MEMORY.format(**selectors))
 
     return reading(
         source="prometheus",
         detail=f"PromQL over {window} against {url}",
-        window_seconds=300 if window.endswith("m") else 0,
+        window_seconds=int(window[:-1]) * 60 if window.endswith("m") else 0,
         error_rate=round(error_rate, 4),
         requests_per_second=None if rate is None else round(rate, 3),
         p95_ms=None if p95 is None else round(p95 * 1000, 1),
@@ -292,6 +299,7 @@ def collect(
     fetch: Fetch | None = None,
     probe: Any | None = None,
     kubeconfig: str = "",
+    window: str = "",
 ) -> dict[str, Any]:
     """Produce the metrics reading for one incident. Never raises.
 
@@ -316,6 +324,7 @@ def collect(
                 service,
                 get=prom_get,
                 restarts=restarts,
+                **({"window": window} if window else {}),
             )
         except Exception as exc:  # noqa: BLE001 - no Prometheus is a normal outcome
             reading_ = None

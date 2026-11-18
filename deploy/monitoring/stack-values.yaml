@@ -7,6 +7,10 @@
 #
 #   helm upgrade --install monitoring prometheus-community/kube-prometheus-stack \
 #     -n monitoring --create-namespace -f deploy/monitoring/stack-values.yaml
+#
+# On minikube the storage class is named `standard`, not `local-path`; add
+#   --set prometheus.prometheusSpec.storageSpec.volumeClaimTemplate.spec.storageClassName=standard
+# or the Prometheus PVC stays Pending and the StatefulSet never starts.
 
 prometheus:
   prometheusSpec:
@@ -21,6 +25,11 @@ prometheus:
     podMonitorSelectorNilUsesHelmValues: false
     serviceMonitorNamespaceSelector: {}
     podMonitorNamespaceSelector: {}
+    # Same for rules: `PrometheusRule` objects in this directory carry their own
+    # labels, and the default selector (release=monitoring) silently drops them.
+    # Without this the alert rules are accepted by the API and never evaluated.
+    ruleSelectorNilUsesHelmValues: false
+    ruleNamespaceSelector: {}
     # k3s stores everything on one disk; a 7-day window is plenty for an
     # incident demo and keeps the PVC small.
     storageSpec:
@@ -40,12 +49,23 @@ alertmanager:
   # ChangeMedic is the receiver, so Alertmanager must be able to reach it.
   config:
     route:
-      receiver: changemedic
+      # Everything Alertmanager knows about is not everything ChangeMedic should
+      # investigate: the default receiver drops cluster noise (etcd, Watchdog,
+      # kubelet) and only the demo workloads' alerts are forwarded.
+      receiver: "null"
       group_by: ["alertname", "namespace", "service"]
       group_wait: 10s
       group_interval: 30s
       repeat_interval: 1h
+      routes:
+        - matchers: ['service=~"checkout-api|payments-api"']
+          receiver: changemedic
     receivers:
+      # The chart's default route sends Watchdog to a receiver called "null".
+      # Replacing the receiver list therefore has to keep it, or the operator
+      # refuses the whole config with `undefined receiver "null" used in route`
+      # and never creates the StatefulSet.
+      - name: "null"
       - name: changemedic
         webhook_configs:
           # Adjust the host/port to the NodePort or Service you exposed.

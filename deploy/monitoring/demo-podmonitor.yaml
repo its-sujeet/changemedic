@@ -1,0 +1,57 @@
+# Scrape the demo workloads into Prometheus.
+#
+# The demo app serves Prometheus exposition on its own port (`/metrics` on 8000)
+# and its pod template carries `app.kubernetes.io/name: <service>`, so one
+# PodMonitor per service is enough. ChangeMedic's PromQL selects on `namespace`
+# and `pod` labels, which the operator attaches automatically.
+#
+#   kubectl apply -f deploy/monitoring/demo-podmonitor.yaml
+#
+# The PodMonitor is deliberately not part of ChangeMedic's chart: it belongs to
+# the workload being observed, not to the control plane observing it.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: demo-workloads
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/part-of: changemedic
+spec:
+  namespaceSelector:
+    matchNames:
+      - demo
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: checkout-api
+  podMetricsEndpoints:
+    - port: http
+      path: /metrics
+      interval: 15s
+      # The app's own series carry no service name, only pod/namespace. Copy the
+      # service onto every series it emits, so an alert rule can say
+      # `service: {{ $labels.service }}` instead of hard-coding one workload.
+      relabelings:
+        - targetLabel: service
+          replacement: checkout-api
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: demo-payments
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/part-of: changemedic
+spec:
+  namespaceSelector:
+    matchNames:
+      - demo
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: payments-api
+  podMetricsEndpoints:
+    - port: http
+      path: /metrics
+      interval: 15s
+      relabelings:
+        - targetLabel: service
+          replacement: payments-api

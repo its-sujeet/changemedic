@@ -93,6 +93,12 @@ def _prom(series: dict[str, float | None]):
         assert path == "/api/v1/query"
         query = params["query"]
         for needle, value in series.items():
+            if needle not in query:
+                continue
+            # The error-rate expression contains the plain request-rate
+            # expression as its denominator; only a 5xx needle may answer it.
+            if 'status=~"5.."' in query and 'status=~"5.."' not in needle:
+                continue
             if needle in query:
                 return {"data": {"result": [] if value is None else [{"value": [0, str(value)]}]}}
         return {"data": {"result": []}}
@@ -103,7 +109,10 @@ def _prom(series: dict[str, float | None]):
 def test_prometheus_reading_maps_series_onto_the_reading_shape():
     get = _prom(
         {
+            # The numerator is matched first: the denominator string is a
+            # substring of the error-rate expression.
             "status=~\"5..\"": 0.25,
+            'sum(rate(http_requests_total{namespace="demo",pod=~"payments-api-.*"}[5m]))': 4.0,
             "histogram_quantile": 0.042,
             "container_memory_working_set_bytes": 41_000_000.0,
         }
@@ -123,6 +132,23 @@ def test_prometheus_without_series_is_not_a_measurement():
     assert prometheus_reading("http://prom:9090", "demo", "payments-api", get=_prom({})) is None
 
 
+def test_prometheus_with_traffic_and_no_failures_reads_as_a_zero_error_rate():
+    """A healthy service has no 5xx series at all; that is 0%, not "no data".
+
+    Reading it as unmeasurable is what made stage 8 unable to certify a correct
+    rollback: the fault *was* gone, and the check called the fix unverifiable.
+    """
+    get = _prom(
+        {
+            'sum(rate(http_requests_total{namespace="demo",pod=~"payments-api-.*"}[5m]))': 4.0,
+        }
+    )
+    result = prometheus_reading("http://prom:9090", "demo", "payments-api", get=get)
+    assert result is not None
+    assert result["error_rate"] == 0.0
+    assert result["requests_per_second"] == 4.0
+
+
 # -- selection ----------------------------------------------------------------
 
 
@@ -135,7 +161,12 @@ def test_auto_prefers_prometheus_and_never_touches_the_service():
         "payments-api",
         summary=HEALTHY,
         settings=Settings(metrics_source="auto"),
-        prom_get=_prom({"status=~\"5..\"": 0.0}),
+        prom_get=_prom(
+            {
+                "status=~\"5..\"": 0.0,
+                'sum(rate(http_requests_total{namespace="demo",pod=~"payments-api-.*"}[5m]))': 3.0,
+            }
+        ),
         fetch=fetch,
     )
     assert result["source"] == "prometheus"

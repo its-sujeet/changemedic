@@ -29,6 +29,12 @@ class Settings(BaseSettings):
     # Must exceed the probes' initial delay + period x failureThreshold, or a
     # reproduction reports the rollout instead of the revision.
     repro_settle_seconds: int = 15
+    # A rate over a long window still contains the pre-fix minutes immediately
+    # after a remediation, so stage 8 would call every correct rollback a
+    # failure. Wait this long (traffic only), then read a window no longer than
+    # it, so the reading covers post-fix requests only.
+    verify_settle_seconds: int = 75
+    verify_window: str = "1m"
     max_concurrent_remediations: int = 1
 
     data_dir: Path = Path("data")

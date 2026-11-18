@@ -464,6 +464,7 @@ class KubeExecutor:
         summary: dict[str, Any] = {}
         deployment: list[dict[str, Any]] = []
         streak = 0
+        settled = False
 
         while time.time() < deadline:
             pods = core.list_namespaced_pod(
@@ -478,7 +479,15 @@ class KubeExecutor:
                 if streak >= 2:
                     if plan.fault_class in TRAFFIC_FAULTS:
                         # Pod state is not evidence for this class; measure it the
-                        # same way the fault was found.
+                        # same way the fault was found — but not over the window
+                        # that still contains the failing minutes. A 5m rate read
+                        # seconds after a rollback is mostly pre-fix traffic, and
+                        # would fail every correct remediation.
+                        if not settled:
+                            settle = max(0, int(self.settings.verify_settle_seconds))
+                            if settle:
+                                time.sleep(min(settle, max(1, timeout // 2)))
+                            settled = True
                         measurement = collect(
                             plan.namespace,
                             plan.service,
@@ -486,6 +495,7 @@ class KubeExecutor:
                             settings=self.settings,
                             probe=self.probe,
                             kubeconfig=self.kubeconfig,
+                            window=self.settings.verify_window,
                         )
                         ok, detail = traffic_verdict(plan.fault_class, measurement)
                         return self._finish(
@@ -525,18 +535,25 @@ def traffic_verdict(fault_class: str, measurement: dict[str, Any]) -> tuple[bool
             f"{fault_class} cannot be verified from pod state, and no traffic "
             f"measurement was possible ({measurement.get('detail') or 'no detail'})",
         )
-    requests = measurement.get("requests")
     source = measurement.get("source", "?")
+    # A probe reports how many requests it sent; Prometheus reports a rate over
+    # a window and has no request count, which used to render as "of None
+    # replayed request(s)".
+    requests = measurement.get("requests")
+    window = measurement.get("window_seconds")
+    if isinstance(requests, int):
+        scope = f"{requests} replayed request(s)"
+    else:
+        scope = f"the last {window or '?'}s"
     if float(rate) > MAX_ERROR_RATE:
         return (
             False,
-            f"fault still observable: {float(rate):.0%} of {requests} replayed request(s) fail "
+            f"fault still observable: {float(rate):.0%} error rate over {scope} "
             f"({source} measurement)",
         )
     return (
         True,
-        f"pods Ready and {float(rate):.0%} of {requests} replayed request(s) fail "
-        f"({source} measurement)",
+        f"pods Ready and {float(rate):.0%} error rate over {scope} ({source} measurement)",
     )
 
 

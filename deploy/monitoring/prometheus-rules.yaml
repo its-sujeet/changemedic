@@ -71,14 +71,19 @@ spec:
         - alert: HighErrorRate
           expr: |
             (
-              sum by (namespace) (rate(http_requests_total{status=~"5.."}[5m]))
+              sum by (namespace, service) (rate(http_requests_total{status=~"5.."}[5m]))
               /
-              clamp_min(sum by (namespace) (rate(http_requests_total[5m])), 0.001)
+              clamp_min(sum by (namespace, service) (rate(http_requests_total[5m])), 0.001)
             ) > 0.2
           for: 2m
           labels:
             severity: warning
-            service: payments-api
+            # `service` comes from the PodMonitor's relabelling rule, which copies
+            # the scraped workload's name onto its series. Hard-coding one name
+            # here meant every demo alert accused that workload, whatever actually
+            # broke.
+            service: '{{ $labels.service }}'
+
           annotations:
             summary: "More than 20% of requests to {{ $labels.namespace }} are failing"
             runbook: "Pods are healthy; this is a code or configuration regression in the running image."

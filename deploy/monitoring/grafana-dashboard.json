@@ -385,7 +385,14 @@
         "name": "DS_PROMETHEUS",
         "query": "prometheus",
         "type": "datasource",
-        "label": "Prometheus"
+        "label": "Prometheus",
+        "current": {
+          "selected": true,
+          "text": "Prometheus",
+          "value": "prometheus"
+        },
+        "hide": 2,
+        "refresh": 1
       }
     ]
   },
