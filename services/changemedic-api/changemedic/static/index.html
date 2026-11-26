@@ -1943,13 +1943,57 @@ function table(headers, rows) {
   return t;
 }
 
+// The AI reviewer is advisory: the rule engine still owns fault_class. This card
+// only displays a stored review and lets an admin request one; it has no action
+// that can change an incident or a cluster.
+async function aiReviewCard(detail) {
+  const card = section("AI review (advisory)", chip("advisory only"));
+  const body = el("div", "card-body");
+  card.append(body);
+  const render = (review) => {
+    clear(body);
+    body.append(el("div", "head-sub", review.summary || "no summary"));
+    const kv = el("dl", "kv");
+    kvRow(kv, "fault class", review.fault_class);
+    kvRow(kv, "confidence", review.confidence);
+    kvRow(kv, "risk", review.risk);
+    kvRow(kv, "model", review.model);
+    body.append(kv);
+    body.append(el("div", "card-note", "next checks: " + (review.next_checks || []).join(" · ")));
+  };
+  try {
+    const existing = await api("/incidents/" + encodeURIComponent(detail.id) + "/ai-review");
+    render(existing);
+  } catch (err) {
+    body.append(el("div", "muted", "No review yet. " + (err.message || "")));
+  }
+  if (isAdmin()) {
+    const run = el("button", "btn btn-ghost", "Run advisory review");
+    run.type = "button";
+    run.addEventListener("click", async () => {
+      run.disabled = true;
+      try {
+        render(await api("/incidents/" + encodeURIComponent(detail.id) + "/ai-review", { method: "POST" }));
+      } catch (err) {
+        toast(err.message, "bad");
+      } finally {
+        run.disabled = false;
+      }
+    });
+    card.querySelector(".card-head .right").append(run);
+  }
+  return card;
+}
+
 async function capsuleView(detail) {
+  const root = el("div");
   const c = section("capsule.json", chip("sealed document"));
   const wrap = el("div", "card-body");
   if (!detail.capsule_path) {
     wrap.append(el("div", "muted", "No capsule has been built for this incident yet."));
     c.append(wrap);
-    return c;
+    root.append(c);
+    return root;
   }
   try {
     let doc = state.capsules.get(detail.id);
@@ -1966,7 +2010,9 @@ async function capsuleView(detail) {
     wrap.append(el("div", "muted", "Capsule unavailable: " + err.message));
     c.append(wrap);
   }
-  return c;
+  root.append(c);
+  root.append(await aiReviewCard(detail));
+  return root;
 }
 
 async function reportView(detail) {
