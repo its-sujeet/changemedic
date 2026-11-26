@@ -625,6 +625,9 @@ Deployment rollout instead.
 | AI reviewer | `ai.py` + `AiReview` table + admin POST / GET endpoints; structured output validated, input hash cached, provider interface (fixed/OpenAI-compatible). Advisory only: no fault-class change, no remediation, no cluster writes. 257 tests pass |
 | Patch authoring | `patch.py` + `scripts/ai-patch.py`: path-escape-safe unified diff, `git apply --check`, test run in a sandbox with `--buggy` overlay. The S5 fixture proposal reached `status=ready` with `7 passed` and `diff_sha256=39f8052c…`; nothing was deployed |
 | Shirudo | eBPF signed-upatch platform, BSD-2. Prerequisite checker written; **not installed**: stock EC2 kernel lacks the signed-loader ABI and there is no TPM 2.0. Production remediation stays Helm rollback until a patched target exists |
+| Console proof | opened an incident over https in the browser: the capsule tab renders both `capsule.json` and *AI review (advisory)* with a Run button for an admin, 0 uncaught errors (503 from an unconfigured model is displayed inline) |
+| Operator lesson | rebuilding an image under the same tag does **not** change the Deployment template, so `helm upgrade` did not restart the pod and the console still served the old asset; `kubectl rollout restart deploy/changemedic` was required after `ctr images import` |
+| Gate after the changes | `scripts/verify-monitoring.sh` still reports `monitoring verified` with 3/3 targets, 6/6 rules, both Grafana dashboards and the scoped console dashboards |
 | Console | the incident's capsule tab now carries an *AI review (advisory)* card: GET shows a stored review, an admin can request one; the rule engine remains the authority on `fault_class` |
 | Deploy reporting | `report-deploy.sh` now posts from a file and prints the server body on failure — a large manifest previously produced an empty pipe into `json.tool` and hid the real error |
 
