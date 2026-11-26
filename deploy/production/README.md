@@ -54,6 +54,10 @@ needed. With a real domain, point its A record at the node and pass
 changemedic-tls` shows issuance state. `externalUrl` is set to the same https
 host, which makes session cookies `Secure` and invite links correct.
 
+Grafana gets its own hostname, `grafana-<host>` (`deploy/production/grafana-ingress.yaml`)
+and its own certificate. It is an operator tool with editable dashboard variables
+and no per-project tenancy, so it is deliberately not on the console hostname.
+
 ## What makes this different from the demo chart
 
 | Concern | Setting |

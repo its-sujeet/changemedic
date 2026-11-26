@@ -1,0 +1,28 @@
+# Grafana is the operator surface. It runs in-cluster like everything else; this
+# Ingress only makes its Service reachable from outside. It stays on its own
+# hostname so it cannot be confused with the scoped dashboards in the console:
+# Grafana's variables are editable, and it has no per-project tenancy.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: changemedic-grafana
+  namespace: monitoring
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - GRAFANA_HOST_PLACEHOLDER
+      secretName: changemedic-grafana-tls
+  rules:
+    - host: GRAFANA_HOST_PLACEHOLDER
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: monitoring-grafana
+                port:
+                  number: 80

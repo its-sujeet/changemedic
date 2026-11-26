@@ -96,7 +96,19 @@ for _ in $(seq 1 60); do
 done
 kubectl -n "$NAMESPACE" get certificate changemedic-tls 2>/dev/null || true
 
+# Grafana gets its own hostname and certificate. It is an operator tool, not the
+# developer surface, so keeping it off the console host is deliberate.
+GRAFANA_HOST="grafana-${HOST}"
+sed "s/GRAFANA_HOST_PLACEHOLDER/$GRAFANA_HOST/g" deploy/production/grafana-ingress.yaml | kubectl apply -f - >/dev/null
+for _ in $(seq 1 60); do
+  ready="$(kubectl -n monitoring get certificate changemedic-grafana-tls -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null || true)"
+  [[ "$ready" == "True" ]] && break
+  sleep 5
+done
+kubectl -n monitoring get certificate changemedic-grafana-tls 2>/dev/null || true
+
 echo
 kubectl -n "$NAMESPACE" get deploy,svc,ingress,pvc
 echo
-echo "    https://$HOST"
+echo "    ChangeMedic: https://$HOST"
+echo "    Grafana:     https://$GRAFANA_HOST"
