@@ -614,6 +614,19 @@ that accepts it, and Helm's `--wait` blocks on a `WaitForFirstConsumer` backup
 PVC that no pod mounts until the CronJob runs — the installer waits for the
 Deployment rollout instead.
 
+## P15 — observability agents, log detection and AI groundwork (in progress, 2026-11-26)
+
+| Check | Result |
+|---|---|
+| Alloy | `grafana/alloy` DaemonSet in `observability`, tails `/var/log/pods` with namespace/pod/container relabelled from the log path, ships to Loki; pod Running |
+| Loki | `grafana/loki` 3.6 single binary on a 10Gi PVC, 7-day retention; `count_over_time({job="kubernetes-pods"}[5m])` = 18,993 lines across 99 streams; Loki datasource added to Grafana |
+| Log watcher | `CM_LOGWATCH_ENABLED=true` queries Loki for panic / traceback / 500 bursts scoped from the project row; a synthetic 12-line burst opened `inc-20261126-172749-645c` (`trigger_source=logwatch`, `panic burst ... (12 in 2m)`) and a second burst opened `inc-20261126-174027-9564`, with stages 2–5 complete |
+| Bug found by the live run | `logwatch_loop` passed a synchronous `investigate_incident()` call to `create_task()`, which raised `TypeError: a coroutine was expected`; fixed with `asyncio.to_thread`, verified by the second incident completing collect/correlate/capsule |
+| AI reviewer | `ai.py` + `AiReview` table + admin POST / GET endpoints; structured output validated, input hash cached, provider interface (fixed/OpenAI-compatible). Advisory only: no fault-class change, no remediation, no cluster writes. 257 tests pass |
+| Patch authoring | `patch.py` + `scripts/ai-patch.py`: path-escape-safe unified diff, `git apply --check`, test run in a sandbox with `--buggy` overlay. The S5 fixture proposal reached `status=ready` with `7 passed` and `diff_sha256=39f8052c…`; nothing was deployed |
+| Shirudo | eBPF signed-upatch platform, BSD-2. Prerequisite checker written; **not installed**: stock EC2 kernel lacks the signed-loader ABI and there is no TPM 2.0. Production remediation stays Helm rollback until a patched target exists |
+| Deploy reporting | `report-deploy.sh` now posts from a file and prints the server body on failure — a large manifest previously produced an empty pipe into `json.tool` and hid the real error |
+
 ## Remaining work
 
 1. ~~Demo script~~ — `docs/demo.md`.

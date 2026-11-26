@@ -1,7 +1,12 @@
 # Roadmap — telemetry agents, AI in the pipeline, and runtime patches
 
-Status: **plan only**. Nothing below has been installed yet; the production instance
-is stopped and the current tree is unchanged except for this document.
+Status: **partially implemented**. Phase 0 (unfreeze + gate), Phase 1 (Alloy +
+Loki + log-watcher incidents), Phase 2's advisor API/schema, and Phase 3's
+offline patch-authoring worker are implemented. Phase 4 (Shirudo) is gated by
+kernel/TPM prerequisites; Phases 2 UI, 5 and 6 are not done yet.
+
+Implemented evidence is recorded in `docs/status.md`; nothing below is called
+verified unless a run exists there.
 
 This plan extends what already works: Prometheus alerts, the built-in watcher, the
 deployment ledger, 8-stage investigation, scoped console/Grafana dashboards, and

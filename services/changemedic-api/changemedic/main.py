@@ -16,7 +16,7 @@ from . import logwatch, monitor, telemetry
 from .config import get_settings
 from .db import SessionLocal, init_db
 from .projects import ensure_default_project
-from .routers import auth, dashboards, demo, health, incidents, integrations, projects, webhooks
+from .routers import ai, auth, dashboards, demo, health, incidents, integrations, projects, webhooks
 
 logging.basicConfig(
     level=logging.INFO,
@@ -85,6 +85,7 @@ def create_app() -> FastAPI:
 
     app.include_router(health.router)
     app.include_router(auth.router)
+    app.include_router(ai.router)
     app.include_router(demo.router)
     app.include_router(webhooks.router)
     app.include_router(projects.router)

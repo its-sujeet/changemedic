@@ -31,3 +31,7 @@ deploy/**/Chart.lock
 # Build
 dist/
 build/
+
+# tool scratch files, not project sources
+firebase-debug.log
+supabase/.temp/

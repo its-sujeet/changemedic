@@ -67,6 +67,15 @@ class Settings(BaseSettings):
     logwatch_window: str = "2m"
     logwatch_dedupe_minutes: int = 15
 
+    # Optional AI reviewer: an OpenAI-compatible chat endpoint. Advisory only —
+    # its output is stored next to a hash of the exact input and never changes a
+    # fault class or triggers a remediation.
+    ai_enabled: bool = False
+    ai_url: str = ""
+    ai_model: str = "gpt-4o-mini"
+    ai_key: str = ""
+    ai_max_input_chars: int = 12000
+
     # Admin-only demo control surface (break/heal/trigger events). Off unless a
     # demo install explicitly turns it on.
     demo_controls_enabled: bool = False

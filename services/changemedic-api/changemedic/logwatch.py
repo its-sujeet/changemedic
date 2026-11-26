@@ -142,7 +142,12 @@ async def logwatch_loop() -> None:
                 if found:
                     from .pipeline import investigate_incident
 
-                    task = asyncio.create_task(investigate_incident(found["id"]))
+                    # The pipeline is synchronous; the probe watcher also runs it
+                    # through a thread. Passing the bare call to create_task()
+                    # would hand asyncio a None and kill the tick.
+                    task = asyncio.create_task(
+                        asyncio.to_thread(investigate_incident, found["id"])
+                    )
                     investigating.add(task)
                     task.add_done_callback(investigating.discard)
         except asyncio.CancelledError:

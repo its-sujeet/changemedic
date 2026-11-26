@@ -258,3 +258,22 @@ class Commit(Base):
     author: Mapped[str] = mapped_column(String(200), default="")
     url: Mapped[str] = mapped_column(String(512), default="")
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AiReview(Base):
+    """A model's advisory reading of an incident's evidence.
+
+    Immutable history: a new review for the same input is a new row, so the
+    evaluation harness can compare models and prompts over time.
+    """
+
+    __tablename__ = "ai_reviews"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    incident_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("incidents.id"), index=True
+    )
+    input_hash: Mapped[str] = mapped_column(String(64), index=True)
+    model: Mapped[str] = mapped_column(String(128), default="")
+    output_json: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

@@ -133,6 +133,23 @@ spec:
             {{- end }}
             - name: CM_DATA_DIR
               value: /data
+            {{- if .Values.ai.enabled }}
+            - name: CM_AI_ENABLED
+              value: "true"
+            - name: CM_AI_URL
+              value: {{ .Values.ai.url | quote }}
+            - name: CM_AI_MODEL
+              value: {{ .Values.ai.model | quote }}
+            - name: CM_AI_MAX_INPUT_CHARS
+              value: {{ .Values.ai.maxInputChars | quote }}
+            {{- with .Values.ai.existingSecret }}
+            - name: CM_AI_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . }}
+                  key: key
+            {{- end }}
+            {{- end }}
             {{- if .Values.database.existingSecret }}
             - name: CM_DATABASE_URL
               valueFrom:

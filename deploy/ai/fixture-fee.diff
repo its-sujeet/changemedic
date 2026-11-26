@@ -1,0 +1,10 @@
+diff --git a/payments_api/fee.py b/payments_api/fee.py
+--- a/payments_api/fee.py
++++ b/payments_api/fee.py
+@@ -9,5 +9,5 @@
+ from __future__ import annotations
+ 
+ 
+ def compute_total(amount: float, bps: int) -> float:
+-    return round(amount + (amount * bps / 100), 2)
++    return round(amount + (amount * bps / 10000), 2)
