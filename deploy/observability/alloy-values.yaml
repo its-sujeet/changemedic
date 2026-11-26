@@ -1,0 +1,70 @@
+# Grafana Alloy — the per-node agent, the open-source counterpart of a Splunk
+# Universal Forwarder. It tails /var/log/pods from the host and ships logs to the
+# in-cluster Loki; node metrics already come from node_exporter, so this agent
+# does not duplicate them.
+alloy:
+  mounts:
+    varlog: true
+  configMap:
+    content: |
+      logging {
+        level  = "info"
+        format = "logfmt"
+      }
+
+      // Kubelet writes container logs under /var/log/pods/<ns>_<pod>_<uid>/<container>/<n>.log
+      local.file_match "pod_logs" {
+        path_targets = [{
+          __path__ = "/var/log/pods/*/*/*.log",
+          job      = "kubernetes-pods",
+        }]
+      }
+
+      discovery.relabel "pod_logs" {
+        targets = local.file_match.pod_logs.targets
+
+        // /var/log/pods/<namespace>_<pod>_<uid>/<container>/<seq>.log
+        rule {
+          source_labels = ["__path__"]
+          regex         = "/var/log/pods/([^_]+)_([^_]+)_[^/]+/([^/]+)/[^/]+\\.log"
+          target_label  = "namespace"
+          replacement   = "$1"
+        }
+        rule {
+          source_labels = ["__path__"]
+          regex         = "/var/log/pods/([^_]+)_([^_]+)_[^/]+/([^/]+)/[^/]+\\.log"
+          target_label  = "pod"
+          replacement   = "$2"
+        }
+        rule {
+          source_labels = ["__path__"]
+          regex         = "/var/log/pods/([^_]+)_([^_]+)_[^/]+/([^/]+)/[^/]+\\.log"
+          target_label  = "container"
+          replacement   = "$3"
+        }
+      }
+
+      loki.source.file "pod_logs" {
+        targets    = discovery.relabel.pod_logs.output
+        forward_to = [loki.write.loki.receiver]
+      }
+
+      loki.write "loki" {
+        endpoint {
+          url = "http://loki:3100/loki/api/v1/push"
+        }
+        external_labels = {
+          cluster = "changemedic",
+        }
+      }
+
+controller:
+  type: daemonset
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 96Mi
+  limits:
+    cpu: 250m
+    memory: 256Mi

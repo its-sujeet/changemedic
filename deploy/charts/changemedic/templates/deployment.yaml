@@ -99,6 +99,20 @@ spec:
               value: {{ .Values.monitor.minRequests | quote }}
             - name: CM_MONITOR_DEDUPE_MINUTES
               value: {{ .Values.monitor.dedupeMinutes | quote }}
+            {{- if .Values.logwatch.enabled }}
+            - name: CM_LOGWATCH_ENABLED
+              value: "true"
+            - name: CM_LOKI_URL
+              value: {{ .Values.logwatch.lokiUrl | quote }}
+            - name: CM_LOGWATCH_INTERVAL_SECONDS
+              value: {{ .Values.logwatch.intervalSeconds | quote }}
+            - name: CM_LOGWATCH_MIN_EVENTS
+              value: {{ .Values.logwatch.minEvents | quote }}
+            - name: CM_LOGWATCH_WINDOW
+              value: {{ .Values.logwatch.window | quote }}
+            - name: CM_LOGWATCH_DEDUPE_MINUTES
+              value: {{ .Values.logwatch.dedupeMinutes | quote }}
+            {{- end }}
             {{- if .Values.auth.enabled }}
             - name: CM_AUTH_ENABLED
               value: "true"

@@ -57,6 +57,16 @@ class Settings(BaseSettings):
     monitor_min_requests: int = 10
     monitor_dedupe_minutes: int = 15
 
+    # Optional log watcher: query Loki for panic/traceback/500 bursts and open
+    # the same kind of incident as the probe watcher. Off unless a log stack
+    # exists (the chart enables it when Loki is installed).
+    logwatch_enabled: bool = False
+    loki_url: str = "http://loki.observability.svc:3100"
+    logwatch_interval_seconds: int = 30
+    logwatch_min_events: int = 5
+    logwatch_window: str = "2m"
+    logwatch_dedupe_minutes: int = 15
+
     # Admin-only demo control surface (break/heal/trigger events). Off unless a
     # demo install explicitly turns it on.
     demo_controls_enabled: bool = False

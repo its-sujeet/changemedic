@@ -12,7 +12,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from prometheus_client import make_asgi_app
 
-from . import monitor, telemetry
+from . import logwatch, monitor, telemetry
 from .config import get_settings
 from .db import SessionLocal, init_db
 from .projects import ensure_default_project
@@ -46,11 +46,16 @@ async def lifespan(app: FastAPI):
     finally:
         db.close()
     watcher = asyncio.create_task(monitor.monitor_loop()) if settings.monitor_enabled else None
+    logwatcher = asyncio.create_task(logwatch.logwatch_loop()) if settings.logwatch_enabled else None
     yield
     if watcher is not None:
         watcher.cancel()
         with suppress(asyncio.CancelledError):
             await watcher
+    if logwatcher is not None:
+        logwatcher.cancel()
+        with suppress(asyncio.CancelledError):
+            await logwatcher
     log.info("shutdown")
 
 

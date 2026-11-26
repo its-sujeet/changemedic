@@ -51,6 +51,14 @@ monitor:
   minRequests: 10
   dedupeMinutes: 15
 
+logwatch:
+  enabled: true
+  lokiUrl: http://loki.observability.svc:3100
+  intervalSeconds: 30
+  minEvents: 5
+  window: 2m
+  dedupeMinutes: 15
+
 metrics:
   source: prometheus
 prometheus:

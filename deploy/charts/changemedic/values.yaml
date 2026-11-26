@@ -70,6 +70,16 @@ prometheus:
 # capsule records that no measurement was possible.
 # The probe's request count, path, body and error boundary live in the project
 # (POST /projects), not here: two projects rarely fail the same way.
+# Optional Loki log watcher: panic / traceback / 500 bursts become incidents
+# through the same pipeline as Prometheus alerts and the probe watcher.
+logwatch:
+  enabled: false
+  lokiUrl: http://loki.observability.svc:3100
+  intervalSeconds: 30
+  minEvents: 5
+  window: 2m
+  dedupeMinutes: 15
+
 metrics:
   source: auto
 

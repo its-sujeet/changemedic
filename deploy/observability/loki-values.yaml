@@ -1,0 +1,82 @@
+# Loki on one node: single binary, filesystem chunks on the local PVC.
+# 7 days of retention is enough for an incident investigation and fits the
+# t3.large node; there is no object store on this account (s3:* is denied).
+deploymentMode: SingleBinary
+
+loki:
+  auth_enabled: false
+  # A real Loki install needs an explicit schema; this one uses local filesystem
+  # chunks with the tsdb schema, which is the current default for new clusters.
+  schemaConfig:
+    configs:
+      - from: 2024-01-01
+        store: tsdb
+        object_store: filesystem
+        schema: v13
+        index:
+          prefix: index_
+          period: 24h
+  commonConfig:
+    replication_factor: 1
+  storage:
+    type: filesystem
+  limits_config:
+    retention_period: 168h
+    max_streams_per_user: 10000
+    ingestion_rate_mb: 8
+    ingestion_burst_size_mb: 16
+
+compactor:
+  retention_enabled: true
+  shared_store: filesystem
+  compaction_interval: 10m
+  replicas: 0
+
+tableManager:
+  retention_period: 168h
+
+# The gateway would add another hop and another Service; the single-binary
+# Service is enough and keeps the Alloy endpoint simple.
+gateway:
+  enabled: false
+
+singleBinary:
+  replicas: 1
+  persistence:
+    enabled: true
+    size: 10Gi
+    storageClassName: local-path
+
+monitoring:
+  selfMonitoring:
+    enabled: false
+  serviceMonitor:
+    enabled: false
+  lokiCanary:
+    enabled: false
+  alerts:
+    enabled: false
+
+# The other scaled components are not used in single-binary mode. The chart's
+# validator refuses a release when both singleBinary and scalable targets have
+# replicas, so all three scalable pools must be zeroed explicitly.
+read:
+  replicas: 0
+write:
+  replicas: 0
+backend:
+  replicas: 0
+ingester:
+  replicas: 0
+distributor:
+  replicas: 0
+querier:
+  replicas: 0
+queryFrontend:
+  replicas: 0
+ruler:
+  enabled: false
+resultsCache:
+  enabled: false
+chunksCache:
+  enabled: false

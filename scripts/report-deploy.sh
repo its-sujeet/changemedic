@@ -90,5 +90,19 @@ PY
 )"
 
 echo "==> reporting $STATUS revision $HELM_REVISION to $CM_URL/webhooks/deploy"
-curl -sf -X POST "$CM_URL/webhooks/deploy" -H 'content-type: application/json' -d "$payload" \
-  | python3 -m json.tool
+# A large manifest in the payload is easy to get wrong with shell quoting; send
+# it from a file and show the server's body when the POST fails, instead of
+# piping an empty response into json.tool and hiding the real error.
+payload_file="$(mktemp)"
+printf '%s' "$payload" > "$payload_file"
+code="$(curl -sS -o "$payload_file.out" -w '%{http_code}' -X POST "$CM_URL/webhooks/deploy" \
+  -H 'content-type: application/json' --data-binary "@$payload_file")"
+if [[ "$code" != 2* ]]; then
+  echo "deploy report failed (HTTP $code):" >&2
+  head -c 800 "$payload_file.out" >&2
+  echo >&2
+  rm -f "$payload_file" "$payload_file.out"
+  exit 1
+fi
+python3 -m json.tool < "$payload_file.out"
+rm -f "$payload_file" "$payload_file.out"
