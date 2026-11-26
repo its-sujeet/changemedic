@@ -28,7 +28,7 @@ Status legend:
 | Item | Where it is used | Status |
 |---|---|---|
 | **Docker** | API image, demo workload image, both built on the instance and imported into containerd | **verified** |
-| **Kubernetes** | k3s v1.37.2 on an EC2 `t3.large`; all collection, reproduction and remediation go through the API | **verified** — production instance `i-0df53b6329b83db77` (`13.202.78.239`), see P14 in `docs/status.md` |
+| **Kubernetes** | k3s v1.37.2 on an EC2 `t3.large`; all collection, reproduction and remediation go through the API | **verified** — production instance `i-0df53b6329b83db77` (`13.127.104.120`), see P14 in `docs/status.md` |
 | **Python (FastAPI)** | `services/changemedic-api` — 9 routers, SQLAlchemy models, background monitor | **verified** |
 | **GitHub Actions** | `.github/workflows/ci.yml` (tests, lint, helm); demo repo `deploy.yml` (`workflow_dispatch`, `helm upgrade --install`) | **verified** |
 | **Helm** | `deploy/charts/changemedic`; demo chart `charts/checkout-api`; `helm rollback` used as a remediation action | **verified** |
@@ -58,7 +58,7 @@ Status legend:
 
 ## Demonstration sequence (≈10 minutes)
 
-1. **Console** — `https://13-202-78-239.nip.io` (production) → sign in. Topbar shows mode, project,
+1. **Console** — `https://13-127-104-120.nip.io` (production, Elastic IP) → sign in. Topbar shows mode, project,
    and `auto-monitor · every 15s`.
 2. **Onboarding** — project page shows probe, regression checks, policies.
 3. **Real deployment** — push to `its-sujeet/changemedic-demo-app`; the commit

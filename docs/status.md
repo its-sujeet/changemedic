@@ -592,11 +592,11 @@ the cheap path the synopsis describes. Nothing was created on EKS.
 
 | Check | Result |
 |---|---|
-| Instance | `i-0df53b6329b83db77`, `13.202.78.239`, Ubuntu 24.04, security group `sg-0df10276733972aae` (22/6443 from the operator IP, 80/443 public) |
+| Instance | `i-0df53b6329b83db77`, `13.127.104.120` (Elastic IP), Ubuntu 24.04, security group `sg-0df10276733972aae` (22/6443 from the operator IP, 80/443 public) |
 | Cluster | k3s v1.37.2, Traefik ingress + local-path storage, remote `kubectl` over the public API |
 | Images | built on the node, imported into containerd, `imagePullPolicy: Never` (GHCR/ECR need credentials this identity does not have) |
 | Database | Postgres 16 StatefulSet on a 10Gi PVC; API uses `psycopg` with the URL from Secret `changemedic-db`; full suite passes against it, and CI runs it as a second job |
-| TLS | cert-manager + Let's Encrypt, HTTP-01 through Traefik on `13-202-78-239.nip.io`; `Certificate/changemedic-tls` Ready, `curl https://.../healthz` 200 with verify result 0, issuer `CN=YR2` |
+| TLS | cert-manager + Let's Encrypt, HTTP-01 through Traefik on `13-127-104-120.nip.io`; `Certificate/changemedic-tls` Ready, `curl https://.../healthz` 200 with verify result 0, issuer `CN=YR2` |
 | Identity | auth on, generated password in Secret `changemedic-auth`, `externalUrl=https://...` so the cookie is Secure and invite links are https |
 | Hardening | non-root 10001, no capabilities, read-only rootfs, RuntimeDefault seccomp, 30 s termination grace + 5 s preStop |
 | Backups | nightly CronJob `pg_dump -Fc` to a separate 20Gi PVC, 14-day retention; a manual `backup-smoke` job completed and wrote `changemedic-20261118T133247Z.dump` (28.5K) |
@@ -605,6 +605,7 @@ the cheap path the synopsis describes. Nothing was created on EKS.
 | Console | the production dashboard was opened in a browser over https: admin sees 10 project panels and 9 control-plane panels, 0 console errors |
 | Full incident chain on production | injected S5 (`image.tag=1.1.0`) → `HighErrorRate` fired → Alertmanager webhook → `inc-20261118-134917-fdf7` (`code_regression`, 0.78, `trigger_source=alertmanager`) → 8-stage capsule (16 artefacts, integrity ok) → `code_regression reproduced in cm-repro-20261118-134917-fdf7` → approved `helm rollback checkout-api -> revision 1` → `pods Ready and 0% error rate over the last 60s (prometheus measurement)` → `resolved`, `verified=true`; the demo workload is healthy again |
 | CI | 8 jobs green, including `unit tests on Postgres` against a Postgres 16 service container |
+| Stop / restart | instance stopped and started again; the released public IP was replaced with Elastic IP `13.127.104.120` (`eipalloc-0b011958f02c67274`), the k3s API SAN and the ingress host were updated, a new Let's Encrypt certificate was issued for the new name, and all data (Postgres, projects, incidents, capsule) survived the restart |
 
 The harness needed two production-specific fixes, both now in the gate: the
 session cookie is `Secure` so a local HTTP port-forward needs a cookie policy

@@ -1,7 +1,7 @@
 # Production install (one node, real TLS, Postgres)
 
 This is the runbook for the deployment on EC2: `i-0df53b6329b83db77`,
-`13.202.78.239`, k3s v1.37 on Ubuntu 24.04, 2 vCPU / 8 GB / 40 GB gp3. No EKS
+`13.127.104.120` (Elastic IP), k3s v1.37 on Ubuntu 24.04, 2 vCPU / 8 GB / 40 GB gp3. No EKS
 or ECR permissions are needed — the AWS identity on this account is denied both,
 so the install uses k3s and builds the images on the node.
 
@@ -29,7 +29,7 @@ helm upgrade --install payments-api deploy/charts/payments-api -n demo \
   --set image.tag=1.0.0 --set image.pullPolicy=Never --wait
 
 export KUBECONFIG=~/.kube/changemedic-prod
-./deploy/production/install.sh --host 13-202-78-239.nip.io
+./deploy/production/install.sh --host 13-127-104-120.nip.io
 ```
 
 `install.sh` is idempotent. On the first run it prints the generated admin
@@ -47,7 +47,7 @@ so rotating it means re-entering the GitHub token and webhook secret.
 ## TLS
 
 cert-manager issues from Let's Encrypt with HTTP-01 through Traefik. `nip.io`
-maps `13-202-78-239.nip.io` to the node's public address, so no DNS account was
+maps `13-127-104-120.nip.io` to the node's public address, so no DNS account was
 needed. With a real domain, point its A record at the node and pass
 `--host cm.example.com --acme-email you@example.com`. The certificate is
 `Certificate/changemedic-tls`; `kubectl -n changemedic describe certificate
@@ -78,7 +78,7 @@ kubectl -n changemedic logs deploy/changemedic --tail=100
 
 # Upgrade after a code change (images must be re-imported on the node first)
 cd ~/changemedic && git pull   # or fetch the bundle
-./deploy/production/install.sh --host 13-202-78-239.nip.io
+./deploy/production/install.sh --host 13-127-104-120.nip.io
 
 # Backup now, and restore
 kubectl -n changemedic create job --from=cronjob/changemedic-backup backup-now
@@ -90,6 +90,27 @@ kubectl -n changemedic cp changemedic-postgres-0:/var/lib/postgresql/data/pgdata
 aws ec2 stop-instances --instance-ids i-0df53b6329b83db77 --region ap-south-1
 aws ec2 start-instances --instance-ids i-0df53b6329b83db77 --region ap-south-1
 ```
+
+## Restart with a stable address
+
+A plain EC2 public IP is released on stop, so the install now uses an Elastic
+IP: `13.127.104.120` (`eipalloc-0b011958f02c67274`), associated with the
+instance. A stop/start keeps that address; only the first restart after the EIP
+was attached needs the ingress host and certificate changed, because the
+original certificate was issued for the earlier, released IP:
+
+```bash
+export KUBECONFIG=~/.kube/changemedic-prod
+helm upgrade changemedic deploy/charts/changemedic -n changemedic \
+  -f deploy/production/values.yaml \
+  --set ingress.host=13-127-104-120.nip.io \
+  --set externalUrl=https://13-127-104-120.nip.io --wait=false
+kubectl -n changemedic describe certificate changemedic-tls
+curl -fsS https://13-127-104-120.nip.io/healthz
+```
+
+`install.sh --host 13-127-104-120.nip.io` does the same thing plus the secret
+and issuer/idempotency checks.
 
 ## Limits that are still honest
 
