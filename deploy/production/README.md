@@ -97,11 +97,11 @@ aws ec2 start-instances --instance-ids i-0df53b6329b83db77 --region ap-south-1
 
 ## Restart with a stable address
 
-A plain EC2 public IP is released on stop, so the install now uses an Elastic
-IP: `13.127.104.120` (`eipalloc-0b011958f02c67274`), associated with the
-instance. A stop/start keeps that address; only the first restart after the EIP
-was attached needs the ingress host and certificate changed, because the
-original certificate was issued for the earlier, released IP:
+The Elastic IP `13.127.104.120` (`eipalloc-0b011958f02c67274`) was **released on
+2026-11-27** on request. The instance is stopped and has no public IP now; the
+next start will receive a new dynamic address. That means the ingress host,
+`externalUrl`, k3s API SAN and both Let's Encrypt certificates must be updated
+again on the next start (the old names belong to released addresses):
 
 ```bash
 export KUBECONFIG=~/.kube/changemedic-prod
