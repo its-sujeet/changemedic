@@ -61,6 +61,7 @@ def correlate(
     events: list[dict[str, Any]] | None,
     change_set: dict[str, Any] | None = None,
     metrics: dict[str, Any] | None = None,
+    logs: dict[str, Any] | None = None,
 ) -> list[Hypothesis]:
     """Score every fault class that the evidence supports, best first."""
     summary = summary or {}
@@ -74,12 +75,28 @@ def correlate(
     total = int(summary.get("pods_total") or 0)
     restarts = int(summary.get("restarts_total") or 0)
     error_rate = float(metrics.get("error_rate") or 0.0)
+    logs = logs or {}
+    new_signature = bool(logs.get("new_error_signature"))
 
     deps = deployment if isinstance(deployment, list) else [deployment] if deployment else []
     stalled = any(d.get("progressing") == "ProgressDeadlineExceeded" for d in deps)
     ready_replicas = max((int(d.get("ready") or 0) for d in deps), default=ready)
 
     found: list[Hypothesis] = []
+
+    # A new log signature after a deployment is worth investigating even when
+    # pod state is green: the pods are Running and Ready, but the workload is
+    # emitting exceptions. Evidence points at the capsule's log reading.
+    if new_signature and change_set.get("change_count", 0) > 0:
+        found.append(
+            Hypothesis(
+                "code_regression",
+                0.62,
+                "A new error signature appeared in the logs after "
+                + _describe_edits(change_set.get("changes") or [], "edit"),
+                ("logs/signatures.json", "changeset.json"),
+            )
+        )
 
     if _contains(waiting, *IMAGE_PULL_REASONS):
         found.append(

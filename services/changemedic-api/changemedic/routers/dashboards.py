@@ -18,13 +18,38 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import auth, dashboards
+from .. import auth, baseline, dashboards, protect
 from ..config import get_settings
 from ..db import get_db
+from ..models import Project
 
 router = APIRouter(prefix="/dashboards", tags=["dashboards"])
+
+
+@router.get("/baselines")
+def baselines(
+    actor: auth.Actor = Depends(auth.require_admin),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Deviation observations for every project. Never opens an incident."""
+    projects = db.scalars(select(Project)).all()
+    settings = get_settings()
+    return {
+        "projects": [
+            baseline.observe(p.id, p.namespace, p.service, settings) for p in projects
+        ]
+    }
+
+
+@router.get("/protect")
+def protect_posture(
+    actor: auth.Actor = Depends(auth.require_admin),
+) -> dict[str, Any]:
+    """Signed-upatch state and unsigned-load attempts. Read-only."""
+    return protect.posture(get_settings())
 
 
 @router.get("/control-plane")

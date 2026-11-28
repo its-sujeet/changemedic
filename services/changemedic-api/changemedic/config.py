@@ -78,6 +78,10 @@ class Settings(BaseSettings):
     ai_fallback_models: str = ""
     ai_max_input_chars: int = 12000
 
+    # Optional Shirudo attestation file, written by an operator on the node.
+    # Read-only: ChangeMedic never loads or signs a upatch itself.
+    shirudo_state_path: str = ""
+
     # Admin-only demo control surface (break/heal/trigger events). Off unless a
     # demo install explicitly turns it on.
     demo_controls_enabled: bool = False

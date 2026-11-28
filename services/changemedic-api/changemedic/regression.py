@@ -49,6 +49,10 @@ class Check:
     # `--data '{"amount":1}'` replays the way its author meant.
     body: Any = None
     timeout: float = DEFAULT_TIMEOUT
+    # A log check asserts that a signature is absent in a recent Loki window.
+    # It needs no service URL and is useful when a rollback removes 5xx but
+    # leaves the same exception in the logs.
+    log_absent: str = ""
 
     def as_dict(self) -> dict[str, Any]:
         document: dict[str, Any] = {
@@ -63,9 +67,13 @@ class Check:
             document["headers"] = self.headers
         if self.body is not None:
             document["body"] = self.body
+        if self.log_absent:
+            document["log_absent"] = self.log_absent
         return document
 
     def describe(self) -> str:
+        if self.log_absent:
+            return f'logs do not contain "{self.log_absent}" in the last 5m'
         return f"{self.method} {self.path} -> {self.expect_status}"
 
 
@@ -74,7 +82,8 @@ def _coerce(entry: Any, index: int) -> Check:
         raise CheckError(f"check {index} is not an object")
     name = str(entry.get("name") or f"check-{index + 1}").strip()
     path = str(entry.get("path") or "/").strip()
-    if not path.startswith("/"):
+    log_absent = str(entry.get("log_absent") or "").strip()
+    if not log_absent and not path.startswith("/"):
         raise CheckError(f"check '{name}': path must start with '/'")
     try:
         status = int(entry.get("expect_status", 200))
@@ -96,6 +105,7 @@ def _coerce(entry: Any, index: int) -> Check:
         headers={str(k): str(v) for k, v in headers.items()},
         body=body,
         timeout=float(entry.get("timeout") or DEFAULT_TIMEOUT),
+        log_absent=log_absent,
     )
 
 
@@ -130,6 +140,8 @@ def run_checks(
     base_url: str,
     *,
     client: httpx.Client | None = None,
+    loki_get: Any | None = None,
+    namespace: str = "demo",
 ) -> list[dict[str, Any]]:
     """Execute every check once. One failing check never hides the others."""
     results: list[dict[str, Any]] = []
@@ -143,6 +155,26 @@ def run_checks(
                 "request": check.describe(),
                 "ok": False,
             }
+            if check.log_absent:
+                try:
+                    if loki_get is None:
+                        raise RuntimeError("Loki is not configured for a log check")
+                    expr = (
+                        f'sum(count_over_time({{namespace="{namespace}"}} '
+                        f'|= "{check.log_absent}" [5m]))'
+                    )
+                    payload = loki_get("/loki/api/v1/query", {"query": expr})
+                    hits = sum(
+                        float(x.get("value", [0, 0])[1])
+                        for x in (payload.get("data") or {}).get("result") or []
+                    )
+                    entry["hits"] = int(hits)
+                    entry["detail"] = "ok" if hits == 0 else f"{int(hits)} log line(s) still match"
+                    entry["ok"] = hits == 0
+                except Exception as exc:  # noqa: BLE001 - a broken log check fails
+                    entry["detail"] = f"{type(exc).__name__}: {exc}"
+                results.append(entry)
+                continue
             try:
                 payload: dict[str, Any] = {}
                 body = check.body

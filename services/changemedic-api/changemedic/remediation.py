@@ -443,6 +443,26 @@ class KubeExecutor:
 
             with service_url(plan.namespace, plan.service, 80, kubeconfig=self.kubeconfig) as base:
                 results = run_checks(list(plan.checks), base)
+            # Log checks need no service port; add them after the HTTP checks so
+            # a rollback that removes 5xx but leaves the exception fails stage 8.
+            if any(check.log_absent for check in plan.checks) and self.settings.loki_url:
+                import httpx
+
+                def loki_get(path: str, params: dict[str, str]):
+                    response = httpx.get(
+                        self.settings.loki_url.rstrip("/") + path,
+                        params=params, timeout=4.0,
+                    )
+                    response.raise_for_status()
+                    return response.json()
+
+                log_checks = [c for c in plan.checks if c.log_absent]
+                results.extend(
+                    run_checks(
+                        log_checks, "http://unused",
+                        loki_get=loki_get, namespace=plan.namespace,
+                    )
+                )
         except Exception as exc:  # noqa: BLE001 - an unreachable service is a failed check
             result.verified = False
             result.detail = f"{detail}; regression suite could not run: {exc}"

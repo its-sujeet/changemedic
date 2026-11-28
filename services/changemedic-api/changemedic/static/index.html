@@ -932,7 +932,7 @@ const state = {
   // Dashboards: the project's own panels, and (admins only) the control plane.
   // Kept out of the incident poll's signature so a chart tick does not force a
   // re-render of everything else.
-  dash: { at: 0, project: null, cp: null, error: null, loading: false },
+  dash: { at: 0, project: null, cp: null, baselines: null, protect: null, error: null, loading: false },
 };
 
 // ---------------------------------------------------------------------------
@@ -2508,8 +2508,12 @@ async function loadDashboards(force) {
   const jobs = [];
   if (isAdmin()) {
     jobs.push(api("/dashboards/control-plane").then((d) => { state.dash.cp = d; }));
+    jobs.push(api("/dashboards/baselines").then((d) => { state.dash.baselines = d; }).catch(() => {}));
+    jobs.push(api("/dashboards/protect").then((d) => { state.dash.protect = d; }).catch(() => {}));
   } else {
     state.dash.cp = null;
+    state.dash.baselines = null;
+    state.dash.protect = null;
   }
   if (state.project) {
     jobs.push(api("/dashboards/projects/" + encodeURIComponent(state.project))
@@ -2670,8 +2674,53 @@ function dashboardsPage() {
       "the service investigating itself: request rate, stages, incidents, remediations",
       state.dash.cp,
     ));
+    grid.append(baselineCard(state.dash.baselines));
+    grid.append(protectCard(state.dash.protect));
   }
   wrap.append(grid);
+}
+
+// Baselines are observations, not incidents: a sustained deviation is shown
+// here and never calls the incident pipeline.
+function baselineCard(data) {
+  const card = section("Baseline deviations", chip("observation only"));
+  const body = el("div", "card-body");
+  if (!data || !data.projects || !data.projects.length) {
+    body.append(el("div", "muted", "No baseline data yet."));
+  } else {
+    for (const entry of data.projects) {
+      const box = el("div", "panel");
+      box.append(el("div", "ptitle", entry.project_id));
+      const kv = el("dl", "kv");
+      for (const o of entry.observations || []) {
+        kvRow(kv, o.metric + " (" + o.unit + ")", o.detail || (o.current + " vs " + o.previous + " · " + o.deviation));
+      }
+      box.append(kv);
+      body.append(box);
+    }
+  }
+  card.append(body);
+  return card;
+}
+
+// Read-only Shirudo posture. ChangeMedic never signs or loads a upatch.
+function protectCard(data) {
+  const card = section("Protect", chip("read only"));
+  const body = el("div", "card-body");
+  if (!data) {
+    body.append(el("div", "muted", "No protection state yet."));
+  } else {
+    const kv = el("dl", "kv");
+    kvRow(kv, "shirudo installed", data.shirudo_installed ? "yes" : "no");
+    kvRow(kv, "upatches", (data.upatches || []).length);
+    kvRow(kv, "attestation verified", data.attestation_verified ? "yes" : "no");
+    kvRow(kv, "attestation age", data.attestation_age_minutes == null ? "—" : data.attestation_age_minutes + " min");
+    kvRow(kv, "unsigned load attempts / 24h", data.unsigned_loader_attempts_24h);
+    if (data.detail) body.append(el("div", "card-note", data.detail));
+    body.prepend(kv);
+  }
+  card.append(body);
+  return card;
 }
 
 // ---------------------------------------------------------------------------

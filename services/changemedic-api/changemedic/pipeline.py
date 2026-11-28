@@ -247,12 +247,16 @@ def investigate(
         + (" · live manifest captured for reproduction" if captured else ""),
     )
 
+    from . import logsig
+
+    log_reading = logsig.detect(incident.namespace, incident.service, get_settings())
     hypotheses = correlate(
         summary=summary,
         deployment=deployments,
         events=events,
         change_set=change_set,
         metrics=snapshot.metrics,
+        logs=log_reading,
     )
     top = hypotheses[0] if hypotheses else None
     incident.fault_class = top.fault_class if top else None
@@ -292,6 +296,7 @@ def investigate(
     record_metrics(capsule, snapshot.metrics or {})
     capsule.write_json("summary.json", summary)
     capsule.write_json("changeset.json", change_set)
+    capsule.write_json("logs/signatures.json", log_reading)
     capsule.write_json("hypotheses.json", _hypothesis_dicts(hypotheses))
     if captured:
         capsule.write_json(

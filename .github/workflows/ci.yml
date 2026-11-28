@@ -73,6 +73,31 @@ jobs:
           CM_TEST_DATABASE_URL: postgresql+psycopg://changemedic:changemedic@127.0.0.1:5432/changemedic
         run: pytest services/changemedic-api -q
 
+  observability:
+    name: observability + ai manifests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.16.4
+      - name: Repos
+        run: |
+          helm repo add grafana https://grafana.github.io/helm-charts
+          helm repo update grafana
+      - name: Lint values
+        run: |
+          bash -n deploy/ai/install-bridge.sh
+          bash -n scripts/redeploy-fast.sh
+      - name: Render AI-enabled chart
+        run: |
+          helm template changemedic deploy/charts/changemedic -n changemedic \
+            -f deploy/production/values.yaml \
+            --set ai.enabled=true --set ai.url=http://127.0.0.1:10181/v1 \
+            --set ai.existingSecret=ai-key > /tmp/ai-rendered.yaml
+          grep -q 'CM_AI_ENABLED' /tmp/ai-rendered.yaml
+          grep -q 'CM_AI_FALLBACK_MODELS' /tmp/ai-rendered.yaml
+
   helm:
     name: helm lint + template
     runs-on: ubuntu-latest
