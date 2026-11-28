@@ -652,7 +652,7 @@ Deployment rollout instead.
 | AI on this run | advisory review was attempted but free-tier models returned invalid/partial JSON; earlier runs on the prior instance returned valid reviews in 3–6 s. The AI path remains advisory and cannot change this outcome |
 | CI | a new `observability + ai manifests` job renders the AI-enabled chart and checks the shell scripts; 271 tests pass |
 
-## P17 — high availability (in progress, 2026-11-28)
+## P17 — high availability (done, 2026-11-28)
 
 | Check | Result |
 |---|---|
