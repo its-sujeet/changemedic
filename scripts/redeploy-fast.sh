@@ -107,8 +107,8 @@ $SSH 'set -e; cd ~/changemedic
   for spec in "api:services/changemedic-api:ghcr.io/its-sujeet/changemedic-api:0.1.0" \
               "app:services/demo-payments-api:ghcr.io/its-sujeet/changemedic-payments-api:1.0.0"; do
     name="${spec%%:*}"; rest="${spec#*:}"; ctx="${rest%%:*}"; ref="${rest#*:}"
-    docker build -q -t "$ref" "$ctx" >/dev/null
-    docker save "$ref" | sudo k3s ctr images import - >/dev/null
+    sudo docker build -q -t "$ref" "$ctx" >/dev/null
+    sudo docker save "$ref" | sudo k3s ctr images import - >/dev/null
     echo "image $name loaded"
   done' || { echo "image build failed" >&2; exit 1; }
 
