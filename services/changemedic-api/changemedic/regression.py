@@ -158,7 +158,23 @@ def run_checks(
             if check.log_absent:
                 try:
                     if loki_get is None:
-                        raise RuntimeError("Loki is not configured for a log check")
+                        # The caller may not thread a getter through the plan;
+                        # fall back to the same environment the log watcher uses.
+                        import os
+
+                        import httpx
+
+                        url = os.environ.get("CM_LOKI_URL", "")
+                        if not url:
+                            raise RuntimeError("Loki is not configured for a log check")
+
+                        def loki_get(path: str, params: dict[str, str]):
+                            response = httpx.get(
+                                url.rstrip("/") + path, params=params, timeout=4.0
+                            )
+                            response.raise_for_status()
+                            return response.json()
+
                     expr = (
                         f'sum(count_over_time({{namespace="{namespace}"}} '
                         f'|= "{check.log_absent}" [30s]))'
