@@ -269,6 +269,49 @@
   .plegend .val { margin-left: auto; font-family: var(--mono); color: var(--fg); white-space: nowrap; }
   .panel .pnote { color: var(--faint); font-size: 11px; margin-top: 7px; }
 
+  /* alerts + notifications */
+  .bell {
+    position: relative; background: none; border: 1px solid var(--line);
+    color: var(--fg); border-radius: 8px; padding: 3px 8px; cursor: pointer;
+    font-size: 13px; line-height: 1.5;
+  }
+  .bell:hover { border-color: var(--line-2); }
+  .bell .count {
+    position: absolute; top: -6px; right: -6px; min-width: 16px; height: 16px;
+    border-radius: 8px; background: var(--bad); color: #fff; font-size: 10px;
+    line-height: 16px; text-align: center; padding: 0 3px;
+  }
+  .drawer {
+    position: fixed; top: 48px; right: 14px; z-index: 80; width: 380px;
+    max-height: 70vh; overflow: auto; background: var(--panel);
+    border: 1px solid var(--line-2); border-radius: 10px;
+    box-shadow: 0 24px 60px -20px #000;
+  }
+  .drawer[hidden] { display: none; }
+  .drawer .dhead {
+    position: sticky; top: 0; background: var(--panel); z-index: 1;
+    padding: 10px 13px; border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .drawer .dhead strong { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; }
+  .drawer .dhead button { margin-left: auto; }
+  .drawer .dsec { padding: 8px 13px; border-bottom: 1px solid var(--line); }
+  .drawer .dsec h4 { margin: 0 0 6px; font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .07em; }
+  .notif {
+    display: block; width: 100%; text-align: left; background: none; border: 0;
+    border-left: 2px solid var(--line-2); padding: 5px 8px; color: var(--fg);
+    cursor: pointer; font-size: 12px; border-radius: 0 4px 4px 0;
+  }
+  .notif:hover { background: rgba(255,255,255,.03); }
+  .notif.ok { border-left-color: var(--ok); }
+  .notif.bad { border-left-color: var(--bad); }
+  .notif.warn { border-left-color: var(--warn); }
+  .notif .nmeta { color: var(--faint); font-size: 10.5px; }
+  .alert-row { display: flex; gap: 8px; align-items: baseline; padding: 5px 8px; border-left: 2px solid var(--warn); }
+  .alert-row.firing { border-left-color: var(--bad); }
+  .alert-row .aname { font-size: 12px; }
+  .alert-row .adetail { margin-left: auto; color: var(--faint); font-size: 10.5px; }
+
   /* verdict */
   .verdict { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 0; }
   .verdict-main { padding: 18px 20px; border-right: 1px solid var(--line); }
@@ -721,6 +764,7 @@
     <a href="#" id="signout" hidden title="Sign out">sign out</a>
     <span class="chip" id="poll-chip"><span class="dot" id="poll-dot"></span><span id="polled">—</span></span>
     <span class="sep"></span>
+    <button class="bell" id="bell" type="button" title="Alerts and notifications (n)" aria-label="Alerts and notifications">&#128276;<span class="count" id="notify-badge" hidden>0</span></button>
     <a href="#/dashboards" id="dash-link" title="Dashboards (d)">dashboards</a>
     <a href="/docs" title="OpenAPI docs">api</a>
     <a href="/metrics" title="Prometheus metrics">metrics</a>
@@ -728,6 +772,10 @@
     <a href="#" id="refresh" title="Refresh now (r)">refresh</a>
   </div>
 </header>
+<div class="drawer" id="notify-drawer" hidden>
+  <div class="dhead"><strong>alerts &amp; notifications</strong><button class="btn btn-ghost" id="bell-close" type="button">close</button></div>
+  <div id="drawer-body"></div>
+</div>
 
 <div class="shell">
   <aside>
@@ -933,6 +981,11 @@ const state = {
   // Kept out of the incident poll's signature so a chart tick does not force a
   // re-render of everything else.
   dash: { at: 0, project: null, cp: null, baselines: null, protect: null, error: null, loading: false },
+  // Alerts and notifications are fetched on a slower cadence than incidents.
+  alerts: { available: false, alerts: [], counts: { firing: 0, pending: 0 } },
+  notifications: [],
+  notifyAt: 0,
+  bellOpen: false,
 };
 
 // ---------------------------------------------------------------------------
@@ -2668,6 +2721,7 @@ function dashboardsPage() {
     grid.append(empty);
   }
 
+  grid.append(alertsCard(state.alerts));
   if (isAdmin()) {
     grid.append(dashSection(
       "ChangeMedic control plane",
@@ -2678,6 +2732,96 @@ function dashboardsPage() {
     grid.append(protectCard(state.dash.protect));
   }
   wrap.append(grid);
+}
+
+// Alerts come from Prometheus, notifications from ChangeMedic's own incident
+// timeline. Both endpoints are scoped server-side to the viewer's projects.
+async function loadAlertsNotifications(force) {
+  if (!force && Date.now() - state.notifyAt < 12000) return;
+  const [alerts, notes] = await Promise.allSettled([
+    api("/dashboards/alerts"),
+    api("/dashboards/notifications?limit=20"),
+  ]);
+  state.alerts = alerts.status === "fulfilled"
+    ? alerts.value
+    : { available: false, alerts: [], counts: { firing: 0, pending: 0 }, detail: alerts.reason.message };
+  state.notifications = notes.status === "fulfilled" ? (notes.value.notifications || []) : [];
+  state.notifyAt = Date.now();
+  updateBell();
+  if (state.bellOpen) renderBellDrawer();
+}
+
+function updateBell() {
+  const badge = $("#notify-badge");
+  const firing = (state.alerts.counts || {}).firing || 0;
+  const pending = (state.alerts.counts || {}).pending || 0;
+  const total = firing + pending + state.notifications.filter((n) => n.kind === "verify" && n.severity === "bad").length;
+  badge.textContent = String(Math.min(total, 99));
+  badge.hidden = total === 0;
+}
+
+function renderBellDrawer() {
+  const body = clear($("#drawer-body"));
+  const alerts = el("div", "dsec");
+  alerts.append(el("h4", null, "active alerts"));
+  const list = state.alerts.alerts || [];
+  if (!state.alerts.available || !list.length) {
+    alerts.append(el("div", "pnote", state.alerts.available ? "no active alerts" : (state.alerts.detail || "alerts unavailable")));
+  } else {
+    for (const a of list) {
+      const row = el("div", "alert-row " + a.state);
+      row.append(el("span", "aname", a.name));
+      row.append(el("span", "adetail", (a.service || a.project_id || "") + " · " + a.state));
+      alerts.append(row);
+    }
+  }
+  body.append(alerts);
+
+  const notes = el("div", "dsec");
+  notes.append(el("h4", null, "recent notifications"));
+  if (!state.notifications.length) {
+    notes.append(el("div", "pnote", "nothing yet"));
+  } else {
+    for (const n of state.notifications) {
+      const button = el("button", "notif " + (n.severity || ""));
+      button.type = "button";
+      button.append(el("div", null, n.title));
+      button.append(el("div", "nmeta", n.kind + " · " + ago(n.at)));
+      button.addEventListener("click", () => {
+        toggleBell(false);
+        if (n.incident_id) {
+          location.hash = "#/incidents/" + encodeURIComponent(n.incident_id);
+        }
+      });
+      notes.append(button);
+    }
+  }
+  body.append(notes);
+}
+
+function toggleBell(force) {
+  state.bellOpen = typeof force === "boolean" ? force : !state.bellOpen;
+  $("#notify-drawer").hidden = !state.bellOpen;
+  if (state.bellOpen) renderBellDrawer();
+}
+
+function alertsCard(data) {
+  const card = section("Active alerts", chip(((data.counts || {}).firing || 0) + " firing · " + ((data.counts || {}).pending || 0) + " pending"));
+  const body = el("div", "card-body tight");
+  const list = data.alerts || [];
+  if (!data.available || !list.length) {
+    body.append(el("div", "pnote", data.available ? "No active alerts." : (data.detail || "Alerts unavailable")));
+  } else {
+    for (const a of list.slice(0, 8)) {
+      const row = el("div", "alert-row " + a.state);
+      row.append(el("span", "aname", a.name));
+      if (a.summary) row.append(el("span", "adetail", a.summary));
+      else row.append(el("span", "adetail", (a.service || a.project_id || "") + " · " + a.state));
+      body.append(row);
+    }
+  }
+  card.append(body);
+  return card;
 }
 
 // Baselines are observations, not incidents: a sustained deviation is shown
@@ -3924,6 +4068,7 @@ async function load() {
   state.polling = true;
   try {
     await loadProjects();
+    await loadAlertsNotifications();
 
     if (state.view === "commits") {
       renderList();
@@ -4241,6 +4386,9 @@ $("#project-select").addEventListener("change", (event) => {
   switchProject(event.target.value);
 });
 
+$("#bell").addEventListener("click", () => toggleBell());
+$("#bell-close").addEventListener("click", () => toggleBell(false));
+
 $("#project-add").addEventListener("click", () => openProjectModal(null));
 
 $("#project-chip").addEventListener("click", () => showProject(state.project));
@@ -4302,6 +4450,11 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "d") {
     event.preventDefault();
     location.hash = state.project ? "#/projects/" + state.project + "/dashboard" : "#/dashboards";
+  }
+  if (event.key === "n") {
+    event.preventDefault();
+    loadAlertsNotifications(true);
+    toggleBell(true);
   }
   if (event.key === "j" || event.key === "k") {
     const rows = state.incidents.filter((i) => filterMatch(i) && searchMatch(i));

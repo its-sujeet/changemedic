@@ -21,12 +21,32 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import auth, baseline, dashboards, protect
+from .. import alerts as alert_module
+from .. import auth, baseline, dashboards, notifications, protect
 from ..config import get_settings
 from ..db import get_db
 from ..models import Project
 
 router = APIRouter(prefix="/dashboards", tags=["dashboards"])
+
+
+@router.get("/alerts")
+def active_alerts(
+    actor: auth.Actor = Depends(auth.get_actor),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Prometheus alerts for the projects this actor may see."""
+    return alert_module.collect(actor, get_settings(), db=db)
+
+
+@router.get("/notifications")
+def recent_notifications(
+    limit: int = Query(20, ge=1, le=100),
+    actor: auth.Actor = Depends(auth.get_actor),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Incident and remediation events scoped to the viewer's projects."""
+    return notifications.collect(actor, limit=limit, db=db)
 
 
 @router.get("/baselines")
