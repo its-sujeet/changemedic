@@ -7,7 +7,8 @@
 #   ./deploy/shirudo/quickstart.sh --export /var/lib/shirudo/state.json
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-SHIRUDO_DIR="${SHIRUDO_DIR:-/tmp/shirudo}"
+# Build on disk: the VM bundle is several GB and /tmp is a small tmpfs here.
+SHIRUDO_DIR="${SHIRUDO_DIR:-/var/tmp/shirudo}"
 VM_NAME="${VM_NAME:-quickstart}"
 EXPORT=""
 while [[ $# -gt 0 ]]; do
@@ -28,6 +29,8 @@ if [[ ! -d "$SHIRUDO_DIR" ]]; then
 fi
 cd "$SHIRUDO_DIR"
 export PATH="$PWD:$PWD/tools/shirudo-build:$PATH"
+export TMPDIR="${TMPDIR:-/var/tmp/shirudo-tmp}"
+mkdir -p "$TMPDIR"
 
 echo "==> build shirudo"
 make -j4 >/dev/null
