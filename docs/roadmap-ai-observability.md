@@ -130,10 +130,12 @@ node without a tested rollback path and a maintenance window.
 
 ## Open decisions to settle when we start
 
-- **Model**: local (Ollama on a bigger instance) vs hosted API. Local keeps incident
-  evidence on the node but needs more RAM; hosted needs an egress rule and a key in a
-  Secret. Recommendation for the first pass: hosted with a small, schema-validated
-  prompt and hashed inputs; revisit after the evaluation table exists.
+- **Model**: decided for the first pass — the local OpenCode bridge
+  (`opencode2api`, `http://127.0.0.1:10181/v1`, key `public`, model
+  `hy4-flash-free`) already works with the advisory reviewer; `scripts/ai-bridge.sh`
+  exposes it to EC2 over a reverse SSH tunnel. It is a hosted-model bridge, not a
+  GPU-local model, so free-tier rate limits still apply; swap `CM_AI_MODEL` or
+  `CM_AI_URL` without code changes when a dedicated model is available.
 - **Registry for upatches**: local OCI registry on the dev VM, or request ECR rights.
 - **Target for Shirudo**: separate hardened node (recommended) vs patching the EC2
   kernel. The latter needs a tested rollback and a maintenance window.
