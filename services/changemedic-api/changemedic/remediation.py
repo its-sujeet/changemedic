@@ -468,6 +468,9 @@ class KubeExecutor:
             result.detail = f"{detail}; regression suite could not run: {exc}"
             return result
 
+        for item in results:
+            if not item.get("ok"):
+                log.warning("regression check failed: %s: %s", item.get("name"), item.get("detail"))
         suite_ok, suite_detail = regression_verdict(results, configured=len(plan.checks))
         result.checks = results
         result.verified = suite_ok
