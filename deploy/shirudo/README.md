@@ -37,6 +37,20 @@ mounts that host file; `protect.posture()` reads it and the admin *Protect* card
 shows upatch names, attestation age and unsigned-loader attempts. ChangeMedic
 never signs, loads or unloads a upatch.
 
+## Automated quickstart
+
+`quickstart.sh` performs the upstream flow end to end: builds shirudo, fetches
+the pinned test kernel, boots a software-TPM VM, signs and loads the harmless
+`basic` upatch, attests with a fresh nonce, verifies the evidence, and can export
+a state file for ChangeMedic's Protect card:
+
+```bash
+./deploy/shirudo/quickstart.sh --export /var/lib/shirudo/state.json
+# then, on the EC2 node, mount that file into the API:
+helm upgrade changemedic deploy/charts/changemedic -n changemedic \
+  -f deploy/production/values.yaml --set shirudo.statePath=/var/lib/shirudo/state.json
+```
+
 ## Prerequisite check
 
 ```bash
