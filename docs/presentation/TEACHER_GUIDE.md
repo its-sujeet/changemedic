@@ -5,7 +5,7 @@ reviewer** and to answer questions from the code and the live run.
 
 | File | What it is |
 |---|---|
-| `ChangeMedic-Presentation.pptx` | 22-slide deck, 16:9, with speaker notes on every slide |
+| `ChangeMedic-Presentation.pptx` | 43-slide deck, 16:9, with speaker notes on every slide |
 | `ChangeMedic-Presentation.pdf` | PDF export of the same deck, for easy sharing |
 | `make_presentation.py` | regenerates both files from one source |
 | `screenshots/` | three real console screenshots taken from the running production instance |
@@ -22,10 +22,13 @@ reviewer** and to answer questions from the code and the live run.
 
 1. Open the PPTX in **Presenter View**; every slide has speaker notes with the
    explanation and the evidence to quote.
+2. Slides 1–21 are the story; slides 22–42 are **deep dives** with exact code
+   paths, algorithms, queries and configs for questions. Slide 43 closes.
 2. Keep the live URL open: `https://43-205-107-5.nip.io`
    (admin `admin@changemedic.local` / `25naI2SsjAhQlAq6PRToPbua`).
 3. Demo after slide 11 — the screenshots are only backup if the network fails.
-4. End with slide 21 (honest gaps) before taking questions. Teachers reward a
+4. Slide 21 states honest gaps; use slides 22–42 if the teacher asks for depth,
+   then close on slide 43. Teachers reward a
    precise account of what is and is not implemented.
 
 ## Ten-minute demo script
@@ -97,6 +100,17 @@ job queue to a shared lock and a second node.
 It is an eBPF platform for signed, attested runtime micropatches. ChangeMedic
 reads its attestation state read-only in the Protect card. Enforcement is not
 installed here because the EC2 kernel lacks the signed-loader ABI and a TPM 2.0.
+
+## What the deep-dive appendix covers
+
+Slides 22–42 answer the questions a teacher is likely to ask: the data model,
+full API surface, exact collection artefacts, the change-set algorithm, the
+correlation rule table, capsule hashing, reproduction guardrails, policy YAML
+logic, verification maths, session/CSRF design, alert routing, the ten PromQL
+panels, Loki query shapes, production topology, database leases, the AI provider
+contract, the offline patch sandbox, the Shirudo integration contract, the test
+matrix and an evidence index. Each slide quotes exact field names, commands and
+outputs instead of adjectives.
 
 ## Rebuilding the deck
 

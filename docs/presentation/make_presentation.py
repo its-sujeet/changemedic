@@ -99,9 +99,13 @@ def bullets(items, *, x=0.8, y=1.45, w=11.8, size=16, gap=0.56):
             text(s, x + 0.35, top, w - 0.35, 0.5, body, size, FG)
 
 
-def table(headers, rows, *, x=0.6, y=1.45, w=12.1, widths=None, size=11.5):
+def code(value, *, x=0.8, y=1.5, w=11.7, h=4.8, size=12):
+    return text(prs.slides[-1], x, y, w, h, value, size, FG, font="Consolas")
+
+
+def table(headers, rows, *, x=0.6, y=1.45, w=12.1, widths=None, size=11.5, h=4.9):
     s = prs.slides[-1]
-    shape = s.shapes.add_table(len(rows) + 1, len(headers), Inches(x), Inches(y), Inches(w), Inches(4.9))
+    shape = s.shapes.add_table(len(rows) + 1, len(headers), Inches(x), Inches(y), Inches(w), Inches(h))
     tbl = shape.table
     if widths:
         for col, pct in zip(tbl.columns, widths, strict=False):
@@ -534,7 +538,384 @@ bullets(
     gap=0.7,
 )
 
-# ── 22. Close ──────────────────────────────────────────────────────────────
+# ── 22. Data model ────────────────────────────────────────────────────────
+slide(
+    "Deep dive: data model",
+    "The database is the single source of truth for scope, evidence and recovery "
+    "history. Project membership drives every read; the ledger drives "
+    "correlation; stage events drive the console timeline and notifications.",
+)
+table(
+    ["Table", "Key columns", "What it answers"],
+    [
+        ["projects", "id, service, namespace, probe_json, checks_json", "which workload is monitored"],
+        ["project_members", "user_id, project_id", "what a client may see"],
+        ["deployments", "helm_revision, image_tag, values_json, manifest_yaml", "what changed"],
+        ["incidents", "fault_class, confidence, status, capsule_path", "what was concluded"],
+        ["stage_events", "stage, name, status, detail, timestamps", "what the pipeline did"],
+        ["worker_leases", "name, holder, expires_at", "which replica owns a singleton job"],
+        ["ai_reviews", "incident_id, input_hash, output_json", "what the model said"],
+        ["audit_logs / commits", "actor, action, sha, message", "who did what and when"],
+    ],
+    widths=[0.22, 0.45, 0.33], h=5.1, size=11,
+)
+
+# ── 23. API surface ────────────────────────────────────────────────────────
+slide(
+    "Deep dive: API surface",
+    "Nine routers, all behind the same session model except webhooks, which are "
+    "signature-authenticated. Read endpoints are scoped; writes require CSRF "
+    "for browser sessions and admin role where appropriate.",
+)
+table(
+    ["Router", "Representative endpoints", "Purpose"],
+    [
+        ["health", "/healthz, /readyz, /monitor", "liveness, readiness, watcher status"],
+        ["auth", "/login, /logout, /signup, /users, /invites", "sessions and membership"],
+        ["webhooks", "/deploy, /alertmanager, /github", "event ingestion"],
+        ["projects", "/projects, /{slug}, /check", "registration and wiring checks"],
+        ["integrations", "/github, /commits, /agent, /pulse", "developer onboarding"],
+        ["incidents", "/{id}, /timeline, /capsule, /report", "evidence and actions"],
+        ["dashboards", "/projects/{slug}, /control-plane, /alerts, /notifications", "scoped UI data"],
+        ["ai", "/{id}/ai-review GET/POST", "advisory review"],
+        ["demo", "/{slug}/break, /heal, /alert, /push, /deploy", "reproducible demo events"],
+    ],
+    widths=[0.17, 0.46, 0.37], h=5.1, size=10.5,
+)
+
+# ── 24. Collect ────────────────────────────────────────────────────────────
+slide(
+    "Deep dive: stage 2 — what is collected",
+    "Collection uses the Kubernetes API through the service account, not a shell "
+    "on the node. Env values are sanitised; raw secret values never enter the "
+    "capsule. Metrics come from Prometheus when configured, otherwise a bounded "
+    "replay against the live service.",
+)
+bullets(
+    [
+        ("pods.json", "inventory with node, phase, image, restarts and owner."),
+        ("events.json", "Warning events, deduplicated by digest."),
+        ("deployment.json", "desired/ready replicas, progression, rollout state."),
+        ("config/env.json", "pod env with values redacted."),
+        ("metrics/reading.json", "source, window, error rate, request count."),
+        ("summary.json", "ready/total pods, waiting reasons, terminated reasons."),
+    ], size=14, gap=0.62,
+)
+
+# ── 25. Changeset ──────────────────────────────────────────────────────────
+slide(
+    "Deep dive: the change set algorithm",
+    "This is the causal core. build_change_set flattens rendered values, "
+    "normalises types, and produces field/before/after edits plus delta minutes "
+    "from deployment timestamps. That is where '4 fields changed in 2.6 min' "
+    "comes from.",
+)
+code(r'''last_good values (Helm revision 1) -> image.tag: 1.0.0
+current values  (Helm revision 3) -> image.tag: 1.1.0
+                                     image.pullPolicy: Never -> IfNotPresent
+                                     strategy.maxSurge: 1 -> 0
+                                     strategy.maxUnavailable: 0 -> 1
+
+result: 4 field(s) changed in 2.6 min
+flags: image_changed, config_changed, resources_changed, probe_changed
+capsule: changeset.json''', size=13)
+
+# ── 26. Correlator ─────────────────────────────────────────────────────────
+slide(
+    "Deep dive: correlation rules",
+    "Rules are ordered by specificity and each hypothesis carries the capsule "
+    "paths that produced it. This layer is deliberately deterministic; the AI "
+    "review is separate and advisory.",
+)
+table(
+    ["Fault class", "Triggering evidence", "Confidence"],
+    [
+        ["image_pull", "ImagePullBackOff / ErrImagePull in waiting reasons", "0.92"],
+        ["crash_loop", "CrashLoopBackOff / Error, restarts", "0.88"],
+        ["oom_killed", "OOMKilled, memory edits", "0.91"],
+        ["readiness_failure", "unready endpoints, probe failures", "0.80"],
+        ["code_regression", "pods Ready + 5xx + image tag diff", "0.78"],
+        ["code_regression (log)", "new Loki signature after a deploy", "0.62"],
+    ], widths=[0.24, 0.55, 0.21], h=4.6, size=11,
+)
+
+# ── 27. Capsule ────────────────────────────────────────────────────────────
+slide(
+    "Deep dive: capsule and integrity",
+    "The capsule is a directory per incident. seal() writes manifest.sha256 over "
+    "every file; verify() recomputes each hash at stage 5. A broken capsule is "
+    "reported, never silently trusted.",
+)
+code(r'''capsule/
+  pods.json  events.json  deployment.json  config/env.json
+  metrics/reading.json  logs/signatures.json  logs/index.json
+  summary.json  changeset.json  hypotheses.json
+  deployment/captured.json  remediation.json  report.md
+  manifest.sha256   <sha256>  <path>
+
+verify(): recompute every hash, compare, return (ok, problems)
+stage 5 detail: "17 artefact(s), integrity ok"''', size=12.5)
+
+# ── 28. Reproduction ───────────────────────────────────────────────────────
+slide(
+    "Deep dive: reproduction guardrails",
+    "Reproduction is the most dangerous stage, so it is gated on namespace, "
+    "manifest completeness, pinned image and a probe. The namespace is deleted "
+    "afterwards; a lease prevents two replicas replaying one incident.",
+)
+bullets(
+    [
+        ("Namespace", "cm-repro-<incident>, deny-all NetworkPolicy, TTL 30m."),
+        ("Manifest", "captured from Helm, re-applied with kind/apiVersion restored."),
+        ("Refusal", "outside allowed namespaces, unpinned image, no probe -> skipped."),
+        ("Settle", "15 s before reading, so the rollout is not mistaken for the fault."),
+        ("Proof", "stage 6 detail names the namespace and reproduced fault class."),
+    ], size=14, gap=0.68,
+)
+
+# ── 29. Policy ─────────────────────────────────────────────────────────────
+slide(
+    "Deep dive: policy engine and actions",
+    "Policy is data (deploy/policies.yaml), not code. The executor only knows "
+    "how; the policy decides whether and at what autonomy. Every action writes "
+    "a ledger row, so the next incident diffs against reality.",
+)
+table(
+    ["Fault class", "Action", "Autonomy", "Guardrail"],
+    [
+        ["image_pull", "revert_image", "auto", "image pinned, namespace allowed"],
+        ["crash_loop", "rollback_release", "approve", "last-good revision exists"],
+        ["oom_killed", "patch_resources", "approve", "max_memory 512Mi, max_cpu 1"],
+        ["readiness_failure", "rollback_release", "approve", "namespace allowed"],
+        ["code_regression", "rollback_release", "approve", "manifest captured"],
+    ], widths=[0.22, 0.24, 0.18, 0.36], h=4.6, size=11,
+)
+
+# ── 30. Verification ───────────────────────────────────────────────────────
+slide(
+    "Deep dive: why verification is trustworthy",
+    "A correct rollback can still look broken if you read a 5-minute window that "
+    "contains the old failure. We wait 75 s then read 1 minute. An absent 5xx "
+    "numerator means 0%, because the denominator decides whether anything was "
+    "measured.",
+)
+code(r'''settle = 75s (CM_VERIFY_SETTLE_SECONDS)
+window = 1m  (CM_VERIFY_WINDOW)
+error_rate = sum(rate(5xx[1m])) / clamp_min(sum(rate(all[1m])), 0.001)
+  no 5xx series + traffic present -> 0.0
+  no traffic                      -> not measured
+
+regression: HTTP status/body checks + optional Loki log_absent (30s)
+verdict: "0% error rate over the last 60s (prometheus measurement);
+          4/4 regression checks passed"''', size=12.5)
+
+# ── 31. Auth ───────────────────────────────────────────────────────────────
+slide(
+    "Deep dive: sessions, CSRF and encryption",
+    "Only a SHA-256 hash of the random session token is stored; the browser gets "
+    "an HttpOnly cookie. State-changing requests echo a per-session CSRF token "
+    "from X-CSRF-Token. Bearer tokens are exempt because a browser does not "
+    "silently attach them. Stored secrets are encrypted at rest.",
+)
+bullets(
+    [
+        ("auth.py", "Actor(id, email, role); require_admin for operator endpoints."),
+        ("visible_project_ids", "admin -> all; client -> ProjectMember rows."),
+        ("assert_project", "not mine and missing are both 404."),
+        ("cookie", "Secure when external_url starts with https://."),
+        ("crypto.py", "Fernet key from CM_TOKEN_ENCRYPTION_KEY in a Secret."),
+    ], size=14, gap=0.65,
+)
+
+# ── 32. Alert routing ──────────────────────────────────────────────────────
+slide(
+    "Deep dive: alert -> incident -> notification",
+    "Alertmanager forwards only demo services to ChangeMedic; Watchdog and etcd "
+    "noise go to a receiver literally named null. The console's alert card reads "
+    "Prometheus, while notifications are derived from incident and stage rows — "
+    "the two views cannot drift apart.",
+)
+code(r'''PrometheusRule (monitoring ns) -> Alertmanager
+  route: service=~'checkout-api|payments-api' -> /webhooks/alertmanager
+  everything else -> receiver "null"
+
+create_incident(fingerprint, service, namespace)
+  -> incident row -> stage rows -> capsule
+  -> notifications: incident / remediate / verify''', size=13)
+
+# ── 33. Panel PromQL ───────────────────────────────────────────────────────
+slide(
+    "Deep dive: the ten project panels",
+    "The console does not embed Grafana. It asks ChangeMedic for the same PromQL, "
+    "built from the project row. A client cannot widen scope by editing the hash "
+    "or a query parameter, and window/step are bounded.",
+)
+table(
+    ["Panel", "PromQL idea", "Why it matters"],
+    [
+        ["Requests / status", "sum by(status)(rate(...[1m]))", "5xx climbing while 2xx flat"],
+        ["Error rate", "5xx rate / clamp_min(all rate)", "the HighErrorRate series"],
+        ["Latency", "histogram_quantile(0.95/0.50, ...)", "slowness without errors"],
+        ["Restarts / memory / replicas", "kube-state + cAdvisor", "rollout vs code change"],
+        ["Incidents / deploys / pulse / remediations", "increase(cm_*[24h])", "project record"],
+    ], widths=[0.26, 0.42, 0.32], h=4.6, size=10.5,
+)
+
+# ── 34. Loki ───────────────────────────────────────────────────────────────
+slide(
+    "Deep dive: Loki log detection",
+    "Alloy tails /var/log/pods on the node and relabels namespace, pod and "
+    "container from the log path. The watcher queries four fixed signatures in a "
+    "2-minute window; raw log lines never enter the capsule, only counts.",
+)
+code(r'''discovery: local.file_match("/var/log/pods/*/*/*.log")
+relabel: namespace, pod, container from __path__
+export: loki.write -> http://loki:3100/loki/api/v1/push
+
+watch query:
+  sum(count_over_time({namespace="demo"} |= "panic" [2m]))
+  signatures: panic, Traceback, status=500, exception
+  >= 5 events -> incident logwatch:<project>:<name>''', size=12.5)
+
+# ── 35. Topology ───────────────────────────────────────────────────────────
+slide(
+    "Deep dive: production topology",
+    "Everything runs on one t3.large EC2 instance. Two API replicas share the "
+    "Postgres database and PVCs; singleton loops are protected by leases. TLS "
+    "terminates at k3s Traefik with cert-manager certificates.",
+)
+table(
+    ["Component", "Where", "Storage / exposure"],
+    [
+        ["API (2 replicas)", "Deployment changemedic", "Secrets; PVC /data"],
+        ["Postgres", "StatefulSet changemedic-postgres", "10Gi PVC; ClusterIP"],
+        ["Prometheus + Alertmanager", "monitoring namespace", "PVC; ServiceMonitor"],
+        ["Grafana", "monitoring namespace", "own https hostname"],
+        ["Alloy + Loki", "observability namespace", "10Gi PVC, 7-day retention"],
+        ["opencode2api", "systemd on the node", "node private IP:10181"],
+        ["Backups", "CronJob nightly", "20Gi PVC, 14-day retention"],
+    ], widths=[0.28, 0.32, 0.4], h=4.8, size=10.5,
+)
+
+# ── 36. HA ─────────────────────────────────────────────────────────────────
+slide(
+    "Deep dive: two replicas without double work",
+    "The old code used threading.Lock, which is per-process. With two replicas "
+    "that would let both monitors open incidents. Database leases are atomic rows "
+    "with expiry; the holder renews each interval and releases on shutdown.",
+)
+code(r'''INSERT INTO worker_leases (name, holder, expires_at)
+VALUES (:name, :holder, :expires)
+ON CONFLICT (name) DO UPDATE SET holder=excluded.holder,
+  expires_at=excluded.expires_at
+WHERE worker_leases.expires_at <= :now
+
+leases: monitor | logwatch | reproduction | remediation
+live proof: two Running pods, one holder per singleton lease''', size=12.5)
+
+# ── 37. AI contract ────────────────────────────────────────────────────────
+slide(
+    "Deep dive: AI provider contract and safety",
+    "The provider interface has FixedProvider for tests and HTTPProvider for any "
+    "OpenAI-compatible endpoint. Output is validated against five fields; partial "
+    "answers are retried with a reminder; 429s back off and rotate models.",
+)
+code(r'''POST /incidents/{id}/ai-review (admin only)
+context: incident + stage details + 2 ledger diffs + capsule file list
+prompt: return ONLY {summary, fault_class, confidence, next_checks, risk}
+validate: summary >= 20 chars, >= 1 next_check, risk in low/medium/high
+cache: sha256(exact input); unfamiliar fault_class -> "unknown"
+model: hy4-flash-free, fallbacks beam-free,big-pickle, max 6000 chars''', size=12.5)
+
+# ── 38. Patch authoring ────────────────────────────────────────────────────
+slide(
+    "Deep dive: offline patch authoring",
+    "The patch worker has no kubeconfig and no cloud credentials. It validates the "
+    "diff for path escapes, applies it in a sandbox copy at the base commit, and "
+    "runs the project's tests. Only then is the proposal marked ready.",
+)
+code(r'''scripts/ai-patch.py <incident> --author http|fixture --buggy
+  -> propose(): context -> model -> unified diff
+  -> validate_diff(): no '..', no absolute paths, no binary patch
+  -> git apply --check in sandbox
+  -> pytest tests/ in sandbox
+  -> status: ready | rejected + diff_sha256 + test_output
+
+S5 fixture: status=ready, 7 passed, diff_sha256=39f8052c...''', size=12.5)
+
+# ── 39. Shirudo contract ───────────────────────────────────────────────────
+slide(
+    "Deep dive: Shirudo integration contract",
+    "Present this as a future containment path, not installed functionality. "
+    "ChangeMedic only reads an operator-written attestation document; it never "
+    "signs or loads a upatch. The durable fix is still a commit + CI deploy.",
+)
+bullets(
+    [
+        ("Operator", "builds/signs upatch with keys off the target."),
+        ("OCI", "signed package pulled by the target."),
+        ("Target", "kernel verifies loader; TPM measures the event."),
+        ("ChangeMedic", "mounts state.json read-only; Protect card displays it."),
+        ("Prerequisite", "signed-loader ABI + TPM 2.0 — not on this EC2 instance."),
+    ], size=14, gap=0.68,
+)
+
+# ── 40. Test matrix ────────────────────────────────────────────────────────
+slide(
+    "Deep dive: test matrix",
+    "Twenty-seven test files cover the whole pipeline. The same suite runs on "
+    "SQLite and on a Postgres service container in CI; the Postgres job caught a "
+    "real foreign-key issue that SQLite allowed.",
+)
+table(
+    ["Area", "Test files", "What is proven"],
+    [
+        ["Pipeline", "test_pipeline, test_capture, test_capsule", "stages, artefacts, integrity"],
+        ["Cognition", "test_correlate, test_changeset, test_ai", "rules, diffs, advisory output"],
+        ["Recovery", "test_reproduce, test_remediation, test_regression", "guardrails, rollback, verification"],
+        ["Security", "test_auth, test_worker_lease", "roles, CSRF, distributed locks"],
+        ["Detection", "test_monitor, test_logwatch, test_alerts_notifications", "probes, log bursts, scoping"],
+        ["UI data", "test_dashboards, test_phase5", "panels, baselines, Protect, log checks"],
+        ["Integrations", "test_integrations, test_ledger, test_projects", "GitHub, ledger, project API"],
+    ], widths=[0.2, 0.42, 0.38], h=4.8, size=10.5,
+)
+
+# ── 41. Evidence index ─────────────────────────────────────────────────────
+slide(
+    "Evidence index — where to find every claim",
+    "If asked for proof, go straight to these paths. P15–P18 contain the newest "
+    "work: telemetry, AI, HA and alerts.",
+)
+table(
+    ["Question", "Document", "Section"],
+    [
+        ["What does the synopsis require?", "docs/synopsis-coverage.md", "objectives + stack tables"],
+        ["What was actually run?", "docs/status.md", "P0–P18 with IDs and outputs"],
+        ["What is the exact pipeline?", "docs/architecture.md", "stage diagram"],
+        ["What is in the capsule?", "docs/capsule-schema.md", "artefact inventory"],
+        ["What scenarios were evaluated?", "docs/evaluation.md", "S1–S5 results"],
+        ["What is planned / gated?", "docs/roadmap-ai-observability.md", "phases 0–6"],
+        ["How to present?", "docs/presentation/TEACHER_GUIDE.md", "demo script + Q&A"],
+    ], widths=[0.32, 0.38, 0.3], h=4.8, size=11,
+)
+
+# ── 42. Next ───────────────────────────────────────────────────────────────
+slide(
+    "If we continued: the next engineering steps",
+    "A good closing answer to 'what next?' — precise and bounded, not vague "
+    "roadmap language.",
+)
+bullets(
+    [
+        ("Second node", "move leases to a shared queue and spread replicas."),
+        ("Real DNS + S3", "replace nip.io and the second PVC with Route53 and S3 backups."),
+        ("Shirudo target", "provision a patched kernel and TPM 2.0, then attest a upatch."),
+        ("Model evaluation", "compare hy4 vs fallbacks on five recorded incidents."),
+        ("Log analytics", "add a LogQL query surface to the console for error signatures."),
+    ], size=14, gap=0.68,
+)
+
+# ── 43. Close ──────────────────────────────────────────────────────────────
 slide(
     "Questions — and where to look",
     "Invite the teacher to open any evidence path. Offer the live console first, "
@@ -542,14 +923,12 @@ slide(
 )
 bullets(
     [
-        ("Live console", "https://43-205-107-5.nip.io"),
+        ("Live console", "https://43-205-107-5.nip.io (stopped; start with redeploy-fast.sh)"),
         ("Evidence", "docs/status.md (P0–P18), docs/evaluation.md"),
         ("Coverage", "docs/synopsis-coverage.md, docs/roadmap-ai-observability.md"),
-        ("Presentation", "docs/presentation/TEACHER_GUIDE.md + this deck"),
+        ("Presentation", "docs/presentation/TEACHER_GUIDE.md + this 43-slide deck"),
         ("Code", "services/changemedic-api/changemedic/, deploy/, scripts/"),
-    ],
-    size=16,
-    gap=0.7,
+    ], size=14, gap=0.68,
 )
 
 prs.save(PPTX)
