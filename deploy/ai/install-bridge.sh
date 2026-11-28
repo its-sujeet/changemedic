@@ -52,6 +52,8 @@ fi
 sed "s/LOCAL_KEY_PLACEHOLDER/$LOCAL_KEY/" deploy/ai/opencode2api.config.json \
   > /etc/opencode2api/config.json
 chmod 600 /etc/opencode2api/config.json
+# The gateway writes model catalog files beside the config on first start; they
+# must be owned by the service user, so the unit deliberately runs as root.
 install -m 0644 deploy/ai/opencode2api.service /etc/systemd/system/opencode2api.service
 
 systemctl daemon-reload

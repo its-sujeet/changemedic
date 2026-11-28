@@ -64,26 +64,43 @@ class HTTPProvider:
         headers = {"content-type": "application/json"}
         if self.key:
             headers["authorization"] = f"Bearer {self.key}"
-        response = httpx.post(
-            self.url,
-            headers=headers,
-            json={
-                "model": self.model,
-                "temperature": 0,
-                "messages": [
-                    {"role": "system", "content": instruction},
-                    {"role": "user", "content": payload},
-                ],
-                "response_format": {"type": "json_object"},
-            },
-            timeout=self.timeout,
-        )
-        response.raise_for_status()
-        content = response.json()["choices"][0]["message"]["content"]
-        parsed = json.loads(content)
-        if not isinstance(parsed, dict):
-            raise ValueError("model did not return a JSON object")
-        return parsed
+        reminder = ""
+        # Free-tier models occasionally answer with a partial object (or prose)
+        # even with response_format=json_object. Retry with an explicit reminder
+        # before giving up; each attempt is a separate model call, and the final
+        # object still goes through validate().
+        for _attempt in range(3):
+            user = payload if not reminder else payload + "\n\n" + reminder
+            response = httpx.post(
+                self.url,
+                headers=headers,
+                json={
+                    "model": self.model,
+                    "temperature": 0,
+                    "messages": [
+                        {"role": "system", "content": instruction},
+                        {"role": "user", "content": user},
+                    ],
+                    "response_format": {"type": "json_object"},
+                },
+                timeout=self.timeout,
+            )
+            response.raise_for_status()
+            content = response.json()["choices"][0]["message"]["content"]
+            try:
+                parsed = json.loads(content)
+            except (TypeError, ValueError):
+                parsed = None
+            if isinstance(parsed, dict):
+                expected = {"summary", "fault_class", "confidence", "next_checks", "risk"}
+                if expected.issubset(parsed):
+                    return parsed
+            reminder = (
+                "Your previous reply was not a JSON object with exactly the keys "
+                "summary, fault_class, confidence, next_checks and risk. Return only "
+                "that JSON object now, with no markdown or explanation."
+            )
+        raise ValueError("model did not return a valid review object after 3 attempts")
 
 
 def _bounded(text: str, limit: int) -> str:

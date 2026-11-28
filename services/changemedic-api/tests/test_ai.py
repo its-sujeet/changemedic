@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from changemedic.config import Settings
@@ -119,3 +121,53 @@ def test_patch_proposal_is_hashed_and_never_deploys(incident, db):
     assert result["status"] == "proposed"
     assert len(result["diff_sha256"]) == 64
     assert "kubectl" not in result["diff"]
+
+
+def test_http_provider_retries_a_partial_object(monkeypatch):
+    from changemedic.ai import HTTPProvider
+    from changemedic.config import Settings
+
+    calls = []
+
+    class Response:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            content = '{"summary":"x"}' if len(calls) == 1 else json.dumps(GOOD)
+            return {"choices": [{"message": {"content": content}}]}
+
+    def post(url, **kwargs):
+        calls.append(kwargs)
+        return Response()
+
+    monkeypatch.setattr("changemedic.ai.httpx.post", post)
+    provider = HTTPProvider(Settings(ai_url="http://model.test/v1", ai_model="test"))
+    result = provider.complete("instruction", "payload")
+    assert result["fault_class"] == "code_regression"
+    assert len(calls) == 2
+    assert "exactly the keys" in calls[1]["json"]["messages"][1]["content"]
+
+
+def test_http_provider_gives_up_after_three_partial_answers(monkeypatch):
+    from changemedic.ai import HTTPProvider
+    from changemedic.config import Settings
+
+    class Response:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"choices": [{"message": {"content": '{"summary":"x"}'}}]}
+
+    calls = []
+
+    def post(url, **kwargs):
+        calls.append(kwargs)
+        return Response()
+
+    monkeypatch.setattr("changemedic.ai.httpx.post", post)
+    provider = HTTPProvider(Settings(ai_url="http://model.test/v1"))
+    with pytest.raises(ValueError, match="after 3 attempts"):
+        provider.complete("instruction", "payload")
+    assert len(calls) == 3
