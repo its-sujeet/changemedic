@@ -1,6 +1,8 @@
 # Two replicas: singleton jobs are protected by database leases
 # (changemedic/worker_lease.py), so neither monitoring nor remediation runs
 # twice. The ledger and capsules are in shared Postgres/PVC storage.
+# A SQLite single-node demo must override this to 1: two writers on one file
+# is not a supported configuration.
 replicaCount: 2
 
 strategy:
