@@ -650,7 +650,7 @@ Deployment rollout instead.
 | Full all-layers run | healthy ledger row → `ci-deploy.sh` S5 (`image.tag=1.0.0 → 1.1.0`) → traffic → `logwatch` incident `inc-20261128-105353-cf6a` (`server_error burst`, 40 lines in 2m) + `HighErrorRate` firing → correlate `code_regression 0.78` → capsule 17 artefacts → `code_regression reproduced in cm-repro-20261128-105353-cf6a` → approved `helm rollback checkout-api -> revision 1` → `pods Ready and 0% error rate over the last 60s (prometheus measurement); 4/4 regression checks passed` → `resolved`, `verified=true` |
 | hy4 model selection | production values now pin `model: hy4-flash-free` with fallbacks `beam-free,big-pickle` and `maxInputChars: 6000`; `redeploy-fast.sh` passes the same flags. After a stop/start the new IP `43.205.107.5` got a fresh k3s SAN and new certs, and `POST /incidents/inc-20261128-113910-5b61/ai-review` returned **HTTP 200 in 7.1 s** with `model=hy4-flash-free`, a validated summary, `fault_class=unknown`, `confidence=0.1` and 4 next checks |
 | AI on this run | advisory review was attempted but free-tier models returned invalid/partial JSON; earlier runs on the prior instance returned valid reviews in 3–6 s. The AI path remains advisory and cannot change this outcome |
-| CI | a new `observability + ai manifests` job renders the AI-enabled chart and checks the shell scripts; 267 tests pass |
+| CI | a new `observability + ai manifests` job renders the AI-enabled chart and checks the shell scripts; 271 tests pass |
 
 ## P17 — high availability (in progress, 2026-11-28)
 
