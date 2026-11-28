@@ -50,8 +50,7 @@ def test_validation_refuses_bad_output():
 
     with pytest.raises(ValueError):
         validate({"summary": "x"})
-    with pytest.raises(ValueError):
-        validate({**GOOD, "fault_class": "magic"})
+    assert validate({**GOOD, "fault_class": "magic"})["fault_class"] == "unknown"
     with pytest.raises(ValueError):
         validate({**GOOD, "confidence": 5})
     assert validate(GOOD)["confidence"] == 0.82

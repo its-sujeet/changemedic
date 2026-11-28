@@ -191,8 +191,11 @@ def validate(raw: dict[str, Any]) -> dict[str, Any]:
     if missing:
         raise ValueError(f"model output is missing fields: {', '.join(missing)}")
     fault = str(raw["fault_class"])
+    # Advisory output: an unfamiliar label is recorded as `unknown` rather than
+    # throwing away an otherwise useful explanation. The rule engine remains the
+    # authority on the incident's real fault_class.
     if fault not in CLASSES:
-        raise ValueError(f"model returned an unknown fault_class: {fault!r}")
+        fault = "unknown"
     confidence = float(raw["confidence"])
     if not 0 <= confidence <= 1:
         raise ValueError("confidence must be between 0 and 1")
