@@ -72,20 +72,25 @@ $SSH 'sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get ins
 if ! $SSH 'systemctl is-active --quiet k3s'; then
   $SSH 'curl -sfL https://get.k3s.io | sudo INSTALL_K3S_EXEC="--write-kubeconfig-mode 644" sh - >/tmp/k3s-install.log 2>&1'
 fi
-# Add the current public IP to the API server certificate SAN without losing
-# any SAN left by previous addresses.
-$SSH "sudo python3 - <<'PY'
-import re
-p='/etc/systemd/system/k3s.service'
-s=open(p).read()
-if '$IP' not in s:
-    extra = \"\t'--tls-san' \\\\\n\t'$IP' \\\\\n\"
-    idx = s.index(\"'server'\") + len(\"'server'\")
-    s = s[:idx+1] + '\n' + extra.rstrip('\n') + s[idx+1:]
-    open(p,'w').write(s)
-    print('added SAN $IP')
-PY
-sudo systemctl daemon-reload && sudo systemctl restart k3s" >/dev/null 2>&1 || true
+# Add the current public IP to the API server certificate SAN. Send the small
+# Python edit as base64 so nested shell quoting cannot corrupt the systemd unit.
+cat > /tmp/cm-add-san.py <<PYEOF
+p = "/etc/systemd/system/k3s.service"
+s = open(p).read()
+ip = "$IP"
+if ip not in s:
+    needle = "    server \\\n"
+    if needle in s:
+        s = s.replace(needle, needle + "\t'--tls-san' \\\n\t'" + ip + "' \\\n", 1)
+    else:
+        s = s.replace("ExecStart=/usr/local/bin/k3s \\\n",
+                      "ExecStart=/usr/local/bin/k3s \\\n    '--tls-san' '" + ip + "' \\\n", 1)
+    open(p, "w").write(s)
+    print("added SAN", ip)
+PYEOF
+SAN_B64="$(base64 -w0 /tmp/cm-add-san.py)"
+$SSH "echo $SAN_B64 | base64 -d | sudo python3 -" || true
+$SSH 'sudo systemctl daemon-reload && sudo systemctl restart k3s' || true
 
 $SSH 'sudo cat /etc/rancher/k3s/k3s.yaml' > /tmp/cm-k3s.yaml
 sed -i "s#https://127.0.0.1:6443#https://$IP:6443#" /tmp/cm-k3s.yaml
