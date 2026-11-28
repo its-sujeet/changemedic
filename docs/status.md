@@ -656,6 +656,7 @@ Deployment rollout instead.
 
 | Check | Result |
 |---|---|
+| Shirudo state mount | chart `shirudo.statePath` mounts an operator-written attestation JSON read-only into the API; `Protect` reads it. Helm lint and template pass with and without the mount |
 | Shared locks | `worker_lease.py` uses one `worker_leases` row per job with an atomic `INSERT ... ON CONFLICT ... DO UPDATE WHERE expired` statement that works on both SQLite and Postgres; `monitor`, `logwatch`, `reproduction` and `remediation` now take leases instead of `threading.Lock`. Four unit tests cover exclusivity, release, expiry takeover and independent jobs |
 | Rollout | chart `replicaCount: 2`, `RollingUpdate` (`maxUnavailable=0`) and a `PodDisruptionBudget` with `minAvailable: 1`; a SQLite single-node demo must override replicas to 1 |
 | Live proof | on instance `i-0e44fbb32a2c4d8da` the helm upgrade rolled out two `1/1 Running` API pods, the PDB allows 1 disruption, and `worker_leases` held exactly one holder for `monitor` and one for `logwatch` — both replicas started, but only one of each singleton job can run |

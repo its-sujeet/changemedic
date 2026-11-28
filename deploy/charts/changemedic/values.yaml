@@ -95,6 +95,12 @@ logwatch:
   window: 2m
   dedupeMinutes: 15
 
+# Shirudo attestation state, written on the node by the operator and mounted
+# read-only. ChangeMedic only reads it (Protect card); it never signs or loads
+# a upatch. Empty hides the protection state.
+shirudo:
+  statePath: ""
+
 # Advisory AI reviewer. Off unless a model endpoint and key are supplied; the
 # output is stored as evidence and never changes a fault class or deploys code.
 ai:

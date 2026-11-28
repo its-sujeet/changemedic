@@ -23,6 +23,20 @@ honest starting point is the documented local VM quickstart with a software TPM.
 No silent downgrade: the production remediation stays Helm rollback until a
 patched kernel is available and tested.
 
+## ChangeMedic integration
+
+The API can mount an operator-written attestation document read-only:
+
+```yaml
+shirudo:
+  statePath: /var/lib/shirudo/state.json   # host path on the node
+```
+
+The chart sets `CM_SHIRUDO_STATE_PATH=/etc/changemedic/shirudo/state.json` and
+mounts that host file; `protect.posture()` reads it and the admin *Protect* card
+shows upatch names, attestation age and unsigned-loader attempts. ChangeMedic
+never signs, loads or unloads a upatch.
+
 ## Prerequisite check
 
 ```bash

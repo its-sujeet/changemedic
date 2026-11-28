@@ -134,6 +134,10 @@ spec:
             {{- end }}
             - name: CM_DATA_DIR
               value: /data
+            {{- with $.Values.shirudo.statePath }}
+            - name: CM_SHIRUDO_STATE_PATH
+              value: /etc/changemedic/shirudo/state.json
+            {{- end }}
             {{- if .Values.ai.enabled }}
             - name: CM_AI_ENABLED
               value: "true"
@@ -187,6 +191,11 @@ spec:
               mountPath: /data
             - name: tmp
               mountPath: /tmp
+            {{- with $.Values.shirudo.statePath }}
+            - name: shirudo-state
+              mountPath: /etc/changemedic/shirudo
+              readOnly: true
+            {{- end }}
       volumes:
         - name: policies
           configMap:
@@ -201,6 +210,12 @@ spec:
         {{- end }}
         - name: tmp
           emptyDir: {}
+        {{- with $.Values.shirudo.statePath }}
+        - name: shirudo-state
+          hostPath:
+            path: {{ . }}
+            type: File
+        {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
