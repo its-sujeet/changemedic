@@ -130,6 +130,8 @@ def test_http_provider_retries_a_partial_object(monkeypatch):
     calls = []
 
     class Response:
+        status_code = 200
+
         def raise_for_status(self):
             return None
 
@@ -154,6 +156,8 @@ def test_http_provider_gives_up_after_three_partial_answers(monkeypatch):
     from changemedic.config import Settings
 
     class Response:
+        status_code = 200
+
         def raise_for_status(self):
             return None
 
@@ -168,6 +172,6 @@ def test_http_provider_gives_up_after_three_partial_answers(monkeypatch):
 
     monkeypatch.setattr("changemedic.ai.httpx.post", post)
     provider = HTTPProvider(Settings(ai_url="http://model.test/v1"))
-    with pytest.raises(ValueError, match="after 3 attempts"):
+    with pytest.raises(ValueError, match="after 6 attempts"):
         provider.complete("instruction", "payload")
-    assert len(calls) == 3
+    assert len(calls) == 6

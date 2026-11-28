@@ -57,6 +57,11 @@ class HTTPProvider:
     def __init__(self, settings: Settings):
         self.url = settings.ai_url.rstrip("/") + "/chat/completions"
         self.model = settings.ai_model
+        self.models = [self.model] + [
+            part.strip()
+            for part in settings.ai_fallback_models.split(",")
+            if part.strip()
+        ]
         self.key = settings.ai_key
         self.timeout = 20.0
 
@@ -66,16 +71,17 @@ class HTTPProvider:
             headers["authorization"] = f"Bearer {self.key}"
         reminder = ""
         # Free-tier models occasionally answer with a partial object (or prose)
-        # even with response_format=json_object. Retry with an explicit reminder
-        # before giving up; each attempt is a separate model call, and the final
+        # and rate-limit hard. A partial answer gets an explicit reminder; a 429
+        # gets a short pause and the next model in the fallback list. The final
         # object still goes through validate().
-        for _attempt in range(3):
+        model_index = 0
+        for _attempt in range(6):
             user = payload if not reminder else payload + "\n\n" + reminder
             response = httpx.post(
                 self.url,
                 headers=headers,
                 json={
-                    "model": self.model,
+                    "model": self.models[model_index % len(self.models)],
                     "temperature": 0,
                     "messages": [
                         {"role": "system", "content": instruction},
@@ -85,6 +91,13 @@ class HTTPProvider:
                 },
                 timeout=self.timeout,
             )
+            if response.status_code == 429:
+                # Do not hammer a free lane that just told us to slow down.
+                import time
+
+                time.sleep(min(3 * (model_index + 1), 12))
+                model_index += 1
+                continue
             response.raise_for_status()
             content = response.json()["choices"][0]["message"]["content"]
             try:
@@ -106,7 +119,7 @@ class HTTPProvider:
                 "summary, fault_class, confidence, next_checks and risk. Return only "
                 "that JSON object now, with no markdown or explanation."
             )
-        raise ValueError("model did not return a valid review object after 3 attempts")
+        raise ValueError("model did not return a valid review object after 6 attempts")
 
 
 def _bounded(text: str, limit: int) -> str:

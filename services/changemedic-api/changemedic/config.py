@@ -74,6 +74,8 @@ class Settings(BaseSettings):
     ai_url: str = ""
     ai_model: str = "gpt-4o-mini"
     ai_key: str = ""
+    # Free-tier bridges rate-limit hard; try these models in order on 429.
+    ai_fallback_models: str = ""
     ai_max_input_chars: int = 12000
 
     # Admin-only demo control surface (break/heal/trigger events). Off unless a

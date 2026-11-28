@@ -86,6 +86,7 @@ ai:
   enabled: false
   url: ""
   model: gpt-4o-mini
+  fallbackModels: ""   # comma-separated models to try on 429
   existingSecret: ""   # Secret with key `key`; never put the key in values
   maxInputChars: 12000
 

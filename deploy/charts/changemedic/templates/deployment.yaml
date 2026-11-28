@@ -140,6 +140,8 @@ spec:
               value: {{ .Values.ai.url | quote }}
             - name: CM_AI_MODEL
               value: {{ .Values.ai.model | quote }}
+            - name: CM_AI_FALLBACK_MODELS
+              value: {{ .Values.ai.fallbackModels | quote }}
             - name: CM_AI_MAX_INPUT_CHARS
               value: {{ .Values.ai.maxInputChars | quote }}
             {{- with .Values.ai.existingSecret }}
