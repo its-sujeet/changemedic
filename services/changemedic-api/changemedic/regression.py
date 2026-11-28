@@ -162,15 +162,13 @@ def run_checks(
                         # fall back to the same environment the log watcher uses.
                         import os
 
-                        import httpx
-
                         url = os.environ.get("CM_LOKI_URL", "")
                         if not url:
                             raise RuntimeError("Loki is not configured for a log check")
 
-                        def loki_get(path: str, params: dict[str, str]):
+                        def loki_get(path: str, params: dict[str, str], _url: str = url):
                             response = httpx.get(
-                                url.rstrip("/") + path, params=params, timeout=4.0
+                                _url.rstrip("/") + path, params=params, timeout=4.0
                             )
                             response.raise_for_status()
                             return response.json()
