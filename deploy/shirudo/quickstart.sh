@@ -38,7 +38,9 @@ make shirudo-build >/dev/null
 
 echo "==> stage the test kernel + boot the VM"
 testing/vm/kernel-artifact.sh fetch >/dev/null
-make -C testing vm VM_NAME="$VM_NAME" >/dev/null
+# BUILD_CONTAINER=0 keeps the static helper links on the host disk; the
+# default build container has a small /tmp quota here.
+BUILD_CONTAINER=0 make -C testing vm VM_NAME="$VM_NAME" >/dev/null
 
 echo "==> check target status"
 VM_SSH_COMMAND='shirudo status --json' make -C testing vm-ssh VM_NAME="$VM_NAME"
