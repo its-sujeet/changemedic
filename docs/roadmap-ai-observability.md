@@ -1,7 +1,8 @@
 # Roadmap — telemetry agents, AI in the pipeline, and runtime patches
 
-Status: **Phases 0–3, 5 and 6 implemented and proven**; Phase 4 (Shirudo) is
-gated by kernel/TPM prerequisites. `docs/status.md` P15/P16 records the live
+Status: **Phases 0–3, 5, 6 and HA implemented and proven**; Phase 4 (Shirudo) is
+being built in the documented software-TPM VM because the EC2 kernel has no
+signed-loader ABI. `docs/status.md` P15/P16 records the live
 runs, including a fresh-instance deployment and an all-layers S5 incident with
 a log-signature regression check. The AI review remains advisory; free-tier
 model output is validated and retried, and a failed review never affects the
