@@ -93,7 +93,13 @@ class HTTPProvider:
                 parsed = None
             if isinstance(parsed, dict):
                 expected = {"summary", "fault_class", "confidence", "next_checks", "risk"}
-                if expected.issubset(parsed):
+                plausible = (
+                    expected.issubset(parsed)
+                    and isinstance(parsed.get("next_checks"), list)
+                    and bool([c for c in parsed["next_checks"] if isinstance(c, str) and c.strip()])
+                    and len(str(parsed.get("summary") or "").strip()) >= 20
+                )
+                if plausible:
                     return parsed
             reminder = (
                 "Your previous reply was not a JSON object with exactly the keys "
@@ -180,6 +186,10 @@ def validate(raw: dict[str, Any]) -> dict[str, Any]:
     checks = raw["next_checks"]
     if not isinstance(checks, list) or not all(isinstance(c, str) for c in checks):
         raise ValueError("next_checks must be a list of strings")
+    if not [c for c in checks if c.strip()]:
+        raise ValueError("next_checks must contain at least one check")
+    if len(str(raw["summary"]).strip()) < 20:
+        raise ValueError("summary is too short to be useful")
     if str(raw["risk"]) not in {"low", "medium", "high"}:
         raise ValueError("risk must be low, medium or high")
     return {
