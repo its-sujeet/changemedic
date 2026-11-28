@@ -137,7 +137,7 @@ helm upgrade --install alloy grafana/alloy -n observability \
   -f deploy/observability/alloy-values.yaml --wait --timeout 8m >/dev/null
 
 echo "==> AI bridge on the node"
-$SSH 'sudo bash deploy/ai/install-bridge.sh' > /tmp/bridge-install.log 2>&1 || { tail -20 /tmp/bridge-install.log; exit 1; }
+$SSH 'cd ~/changemedic && sudo bash deploy/ai/install-bridge.sh' > /tmp/bridge-install.log 2>&1 || { tail -20 /tmp/bridge-install.log; exit 1; }
 LOCAL_KEY="$(grep 'local key' /tmp/bridge-install.log | sed 's/.*: //')"
 [[ -n "$LOCAL_KEY" ]] || { echo "could not read bridge key" >&2; tail -20 /tmp/bridge-install.log; exit 1; }
 kubectl -n changemedic create namespace changemedic --dry-run=client -o yaml | kubectl apply -f - >/dev/null
