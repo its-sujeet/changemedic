@@ -161,7 +161,7 @@ def run_checks(
                         raise RuntimeError("Loki is not configured for a log check")
                     expr = (
                         f'sum(count_over_time({{namespace="{namespace}"}} '
-                        f'|= "{check.log_absent}" [1m]))'
+                        f'|= "{check.log_absent}" [30s]))'
                     )
                     payload = loki_get("/loki/api/v1/query", {"query": expr})
                     hits = sum(
