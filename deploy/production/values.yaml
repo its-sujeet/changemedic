@@ -27,6 +27,16 @@ storage:
   backend: fs
   size: 20Gi
 
+# Advisory AI: the opencode2api bridge runs on the node (deploy/ai). The URL is
+# overridden by redeploy-fast.sh with the instance's private IP.
+ai:
+  enabled: true
+  url: http://NODE_PRIVATE_IP:10181/v1
+  model: hy4-flash-free
+  fallbackModels: beam-free,big-pickle
+  existingSecret: ai-key
+  maxInputChars: 6000
+
 backup:
   enabled: true
   schedule: "17 2 * * *"

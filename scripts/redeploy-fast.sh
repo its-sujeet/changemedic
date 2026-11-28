@@ -159,6 +159,7 @@ helm upgrade changemedic deploy/charts/changemedic -n changemedic \
   --set ingress.host="$HOST" --set externalUrl="https://$HOST" \
   --set ai.enabled=true --set ai.url="http://$NODE_IP:10181/v1" \
   --set ai.existingSecret=ai-key --set ai.model=hy4-flash-free \
+  --set ai.fallbackModels=beam-free,big-pickle --set ai.maxInputChars=6000 \
   --wait=false >/dev/null 2>&1
 kubectl -n changemedic rollout status deploy/changemedic --timeout=300s
 for cert in changemedic-tls changemedic-grafana-tls; do
