@@ -661,6 +661,16 @@ Deployment rollout instead.
 | Rollout | chart `replicaCount: 2`, `RollingUpdate` (`maxUnavailable=0`) and a `PodDisruptionBudget` with `minAvailable: 1`; a SQLite single-node demo must override replicas to 1 |
 | Live proof | on instance `i-0e44fbb32a2c4d8da` the helm upgrade rolled out two `1/1 Running` API pods, the PDB allows 1 disruption, and `worker_leases` held exactly one holder for `monitor` and one for `logwatch` — both replicas started, but only one of each singleton job can run |
 
+## P18 — alerts and notifications in the console (2026-11-28)
+
+| Check | Result |
+|---|---|
+| Alert endpoint | `GET /dashboards/alerts` reads Prometheus `/api/v1/alerts`, maps each alert to a project by `project` label or by `service`/`namespace`, and filters by `auth.visible_project_ids`. An outage is `available=false` with a detail, never a 500 |
+| Notification endpoint | `GET /dashboards/notifications` derives recent events from incidents and their `remediate`/`verify` stage rows, so the bell cannot disagree with the incident timeline. Scoped to visible projects |
+| Console | topbar bell with a count badge, `n` shortcut and a drawer with *active alerts* and *recent notifications*; an *Active alerts* card on the dashboards page; clicking a notification opens its incident |
+| Live proof | admin: badge `4`, drawer with 4 firing alerts and 7 notifications, 0 uncaught errors; client invited to `payments-api-demo`: alert counts `{firing: 0, pending: 0}` (cluster-level alerts with no project are hidden) and notifications only for `payments-api-demo` |
+| Tests | four new tests cover admin/client alert visibility, outage handling and notification scoping; 275 tests pass |
+
 ## Remaining work
 
 1. ~~Demo script~~ — `docs/demo.md`.
