@@ -637,6 +637,20 @@ Deployment rollout instead.
 | Console | the incident's capsule tab now carries an *AI review (advisory)* card: GET shows a stored review, an admin can request one; the rule engine remains the authority on `fault_class` |
 | Deploy reporting | `report-deploy.sh` now posts from a file and prints the server body on failure — a large manifest previously produced an empty pipe into `json.tool` and hid the real error |
 
+## P16 — Phase 5/6 implemented and proven on a fresh instance (2026-11-28)
+
+| Check | Result |
+|---|---|
+| Fresh deploy | `scripts/redeploy-fast.sh --create` created `i-0e44fbb32a2c4d8da` (public `3.110.149.90`, private `172.31.29.245`) and deployed k3s, both images, Postgres, monitoring, Alloy/Loki, the AI bridge, Secrets, ChangeMedic and both TLS hostnames from one command. Four fixes were found and made in the script: TLS SAN insertion on a fresh unit, `sudo docker`, the bridge working directory, and a second `checkout-api` release so the `demo-workloads` target exists |
+| Gate | `scripts/verify-monitoring.sh` → `monitoring verified` on the fresh node |
+| Baselines | `changemedic/baseline.py` compares last hour to the previous hour for requests, error rate, p95 and restarts; `GET /dashboards/baselines` and an admin *Baseline deviations* card show observations only — no incident is opened |
+| Protect | `changemedic/protect.py` + `GET /dashboards/protect` and an admin *Protect* card show Shirudo upatch state, attestation age and unsigned-loader attempts from Loki. Read-only: ChangeMedic never signs or loads a upatch |
+| Log-signature correlation | `logsig.py` reads fixed Loki signatures into `capsule/logs/signatures.json`; the correlator adds a second `code_regression` hypothesis when a new signature follows a ledger diff. Live: `inc-20261128-105353-cf6a` ranked `code_regression (0.78)` from 4 changed fields plus the log hypothesis |
+| Stage 8 log regression | A project check with `log_absent` queries Loki; the window is 30 s so it fits inside the 75 s settle. The same-instance S5 run first failed stage 8 with `RuntimeError: Loki is not configured` (getter not threaded through), then passed after the getter defaulted to `CM_LOKI_URL` |
+| Full all-layers run | healthy ledger row → `ci-deploy.sh` S5 (`image.tag=1.0.0 → 1.1.0`) → traffic → `logwatch` incident `inc-20261128-105353-cf6a` (`server_error burst`, 40 lines in 2m) + `HighErrorRate` firing → correlate `code_regression 0.78` → capsule 17 artefacts → `code_regression reproduced in cm-repro-20261128-105353-cf6a` → approved `helm rollback checkout-api -> revision 1` → `pods Ready and 0% error rate over the last 60s (prometheus measurement); 4/4 regression checks passed` → `resolved`, `verified=true` |
+| AI on this run | advisory review was attempted but free-tier models returned invalid/partial JSON; earlier runs on the prior instance returned valid reviews in 3–6 s. The AI path remains advisory and cannot change this outcome |
+| CI | a new `observability + ai manifests` job renders the AI-enabled chart and checks the shell scripts; 267 tests pass |
+
 ## Remaining work
 
 1. ~~Demo script~~ — `docs/demo.md`.

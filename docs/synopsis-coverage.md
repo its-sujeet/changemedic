@@ -27,6 +27,7 @@ Status legend:
 
 | Item | Where it is used | Status |
 |---|---|---|
+| **Scoped dashboards + telemetry** | in-console dashboards, Alloy/Loki log agent, baselines and Protect posture are implemented and verified on a fresh EC2/k3s install | **verified** — see P13, P15 and P16 in `docs/status.md` |
 | **Docker** | API image, demo workload image, both built on the instance and imported into containerd | **verified** |
 | **Kubernetes** | k3s v1.37.2 on an EC2 `t3.large`; all collection, reproduction and remediation go through the API | **verified** — production instance `i-0df53b6329b83db77` (`13.127.104.120`), see P14 in `docs/status.md` |
 | **Python (FastAPI)** | `services/changemedic-api` — 9 routers, SQLAlchemy models, background monitor | **verified** |

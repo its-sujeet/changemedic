@@ -1,12 +1,11 @@
 # Roadmap — telemetry agents, AI in the pipeline, and runtime patches
 
-Status: **partially implemented**. Phase 0 (unfreeze + gate), Phase 1 (Alloy +
-Loki + log-watcher incidents), Phase 2's advisor API/schema plus the console's advisory card, and Phase 3's
-offline patch-authoring worker are implemented. Phase 4 (Shirudo) is gated by
-kernel/TPM prerequisites; Phases 5 and 6 are not done yet.
-
-Implemented evidence is recorded in `docs/status.md`; nothing below is called
-verified unless a run exists there.
+Status: **Phases 0–3, 5 and 6 implemented and proven**; Phase 4 (Shirudo) is
+gated by kernel/TPM prerequisites. `docs/status.md` P15/P16 records the live
+runs, including a fresh-instance deployment and an all-layers S5 incident with
+a log-signature regression check. The AI review remains advisory; free-tier
+model output is validated and retried, and a failed review never affects the
+incident's deterministic classification or remediation.
 
 This plan extends what already works: Prometheus alerts, the built-in watcher, the
 deployment ledger, 8-stage investigation, scoped console/Grafana dashboards, and
