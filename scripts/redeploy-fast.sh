@@ -166,6 +166,8 @@ curl -fsS "https://$HOST/healthz" >/dev/null
 curl -fsS "https://grafana-$HOST/api/health" -u admin:changemedic-grafana >/dev/null
 kubectl -n observability get pods --no-headers | grep -vE 'Running|Completed' && exit 1 || true
 echo
+ADMIN_PASSWORD="$(grep -A1 'admin password:' /tmp/cm-install.log | tail -1 | sed 's/^ *//')"
 echo "    ChangeMedic: https://$HOST"
-echo "    Grafana:     https://grafana-$HOST"
+echo "    login:       admin@changemedic.local / ${ADMIN_PASSWORD:-<see /tmp/cm-install.log>}"
+echo "    Grafana:     https://grafana-$HOST (admin / changemedic-grafana)"
 echo "    instance:    $INSTANCE ($IP)"
