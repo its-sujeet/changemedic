@@ -128,32 +128,47 @@ async def logwatch_loop() -> None:
         settings.loki_url,
     )
     investigating: set[asyncio.Task] = set()
-    while True:
-        await asyncio.sleep(settings.logwatch_interval_seconds)
-        try:
-            with SessionLocal() as db:
-                project_ids = list(db.scalars(select(Project.id).where(Project.enabled.is_(True))))
-            for project_id in project_ids:
-                try:
-                    found = await asyncio.to_thread(check_project, project_id, settings)
-                except Exception:  # noqa: BLE001 - one project must not stop the loop
-                    log.exception("logwatch failed for %s", project_id)
-                    continue
-                if found:
-                    from .pipeline import investigate_incident
+    from . import worker_lease
 
-                    # The pipeline is synchronous; the probe watcher also runs it
-                    # through a thread. Passing the bare call to create_task()
-                    # would hand asyncio a None and kill the tick.
-                    task = asyncio.create_task(
-                        asyncio.to_thread(investigate_incident, found["id"])
+    holder = worker_lease.new_holder()
+    lease = worker_lease
+    owns = False
+    try:
+        while True:
+            await asyncio.sleep(settings.logwatch_interval_seconds)
+            owns = (
+                lease.renew("logwatch", holder, ttl_seconds=120)
+                if owns
+                else lease.acquire("logwatch", holder, ttl_seconds=120)
+            )
+            if not owns:
+                continue
+            try:
+                with SessionLocal() as db:
+                    project_ids = list(
+                        db.scalars(select(Project.id).where(Project.enabled.is_(True)))
                     )
-                    investigating.add(task)
-                    task.add_done_callback(investigating.discard)
-        except asyncio.CancelledError:
-            raise
-        except Exception:  # noqa: BLE001 - keep watching after a transient fault
-            log.exception("logwatch tick failed")
+                for project_id in project_ids:
+                    try:
+                        found = await asyncio.to_thread(check_project, project_id, settings)
+                    except Exception:  # noqa: BLE001 - one project must not stop the loop
+                        log.exception("logwatch failed for %s", project_id)
+                        continue
+                    if found:
+                        from .pipeline import investigate_incident
+
+                        task = asyncio.create_task(
+                            asyncio.to_thread(investigate_incident, found["id"])
+                        )
+                        investigating.add(task)
+                        task.add_done_callback(investigating.discard)
+            except asyncio.CancelledError:
+                raise
+            except Exception:  # noqa: BLE001 - keep watching after a transient fault
+                log.exception("logwatch tick failed")
+    finally:
+        if owns:
+            lease.release("logwatch", holder)
 
 
 def get_settings_safe() -> Settings:

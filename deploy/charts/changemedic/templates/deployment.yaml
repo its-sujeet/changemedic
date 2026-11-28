@@ -6,9 +6,10 @@ metadata:
     {{- include "changemedic.labels" . | nindent 4 }}
 spec:
   replicas: {{ .Values.replicaCount }}
-  # The in-process job queue assumes a single active writer.
+  # Jobs are serialized by worker_lease rows, not by a single pod, so a
+  # rolling upgrade keeps one replica serving while the other restarts.
   strategy:
-    type: Recreate
+    {{- toYaml .Values.strategy | nindent 4 }}
   selector:
     matchLabels:
       {{- include "changemedic.selectorLabels" . | nindent 6 }}

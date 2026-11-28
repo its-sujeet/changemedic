@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import json
 import logging
-import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -19,6 +18,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from . import worker_lease
 from .capture import NOTE as CAPTURE_NOTE
 from .capture import capture as capture_live
 from .changeset import build_change_set
@@ -387,10 +387,9 @@ def capsule_json(incident: Incident) -> dict[str, Any] | None:
     return json.loads(path.read_text()) if path.exists() else None
 
 
-# One reproduction at a time: a reproduction namespace plus a replayed workload
-# is cheap, but two at once on a laptop-class cluster is how "evidence
-# collection" turns into an outage of its own.
-_repro_lock = threading.Lock()
+# One reproduction at a time. The lease lives in the database, so a second API
+# replica cannot replay the same incident at the same time.
+_REPRO_LEASE = "reproduction"
 
 
 def reproduce(
@@ -400,7 +399,8 @@ def reproduce(
     runner: Runner | None = None,
 ) -> Incident:
     """Stage 6: re-create the failing revision in an isolated namespace."""
-    if not _repro_lock.acquire(blocking=False):
+    repro_holder = worker_lease.new_holder()
+    if not worker_lease.acquire(_REPRO_LEASE, repro_holder, ttl_seconds=900):
         set_stage(db, incident, 6, "skipped", "another reproduction is already running")
         return incident
 
@@ -429,7 +429,7 @@ def reproduce(
         _record(db, incident, result)
         return incident
     finally:
-        _repro_lock.release()
+        worker_lease.release(_REPRO_LEASE, repro_holder)
 
 
 def _record(db: Session, incident: Incident, result: ReproductionResult) -> None:
@@ -473,7 +473,7 @@ def reproduce_incident(incident_id: str, runner: Runner | None = None) -> None:
         db.close()
 
 
-_remediate_lock = threading.Lock()
+_REMEDIATE_LEASE = "remediation"
 
 
 def remediate(
@@ -538,7 +538,8 @@ def remediate(
         db.commit()
         return incident
 
-    if not _remediate_lock.acquire(blocking=False):
+    remediation_holder = worker_lease.new_holder()
+    if not worker_lease.acquire(_REMEDIATE_LEASE, remediation_holder, ttl_seconds=900):
         set_stage(db, incident, 7, "skipped", "another remediation is already running")
         return incident
 
@@ -587,7 +588,7 @@ def remediate(
         )
         return incident
     finally:
-        _remediate_lock.release()
+        worker_lease.release(_REMEDIATE_LEASE, remediation_holder)
 
 
 def remediate_incident(incident_id: str, *, approved: bool = False) -> None:

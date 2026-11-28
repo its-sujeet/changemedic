@@ -277,3 +277,13 @@ class AiReview(Base):
     model: Mapped[str] = mapped_column(String(128), default="")
     output_json: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class WorkerLease(Base):
+    """A short, renewable mutual-exclusion row shared by all API replicas."""
+
+    __tablename__ = "worker_leases"
+
+    name: Mapped[str] = mapped_column(String(64), primary_key=True)
+    holder: Mapped[str] = mapped_column(String(64), default="")
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

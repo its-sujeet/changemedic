@@ -20,6 +20,7 @@ from typing import Any
 
 from sqlalchemy import select
 
+from . import worker_lease
 from .config import get_settings
 from .db import SessionLocal
 from .incidents import create_incident, find_recent_by_fingerprint
@@ -97,25 +98,42 @@ async def monitor_loop() -> None:
         settings.monitor_min_requests,
     )
     investigating: set[asyncio.Task] = set()
-    while True:
-        await asyncio.sleep(settings.monitor_interval_seconds)
-        try:
-            with SessionLocal() as db:
-                project_ids = list(db.scalars(select(Project.id).where(Project.enabled.is_(True))))
-            for project_id in project_ids:
-                try:
-                    incident_id = await asyncio.to_thread(check_project, project_id)
-                    if incident_id:
-                        from .pipeline import investigate_incident
+    holder = worker_lease.new_holder()
+    owns = False
+    try:
+        while True:
+            await asyncio.sleep(settings.monitor_interval_seconds)
+            # Only one replica probes; otherwise each replica would open its own
+            # incident for the same sustained outage.
+            owns = (
+                worker_lease.renew("monitor", holder, ttl_seconds=120)
+                if owns
+                else worker_lease.acquire("monitor", holder, ttl_seconds=120)
+            )
+            if not owns:
+                continue
+            try:
+                with SessionLocal() as db:
+                    project_ids = list(
+                        db.scalars(select(Project.id).where(Project.enabled.is_(True)))
+                    )
+                for project_id in project_ids:
+                    try:
+                        incident_id = await asyncio.to_thread(check_project, project_id)
+                        if incident_id:
+                            from .pipeline import investigate_incident
 
-                        task = asyncio.create_task(
-                            asyncio.to_thread(investigate_incident, incident_id)
-                        )
-                        investigating.add(task)
-                        task.add_done_callback(investigating.discard)
-                except Exception:  # noqa: BLE001 - one project must not stop the loop
-                    log.exception("auto-monitor failed for %s", project_id)
-        except asyncio.CancelledError:
-            raise
-        except Exception:  # noqa: BLE001 - keep watching after any transient fault
-            log.exception("auto-monitor tick failed")
+                            task = asyncio.create_task(
+                                asyncio.to_thread(investigate_incident, incident_id)
+                            )
+                            investigating.add(task)
+                            task.add_done_callback(investigating.discard)
+                    except Exception:  # noqa: BLE001 - one project must not stop the loop
+                        log.exception("auto-monitor failed for %s", project_id)
+            except asyncio.CancelledError:
+                raise
+            except Exception:  # noqa: BLE001 - keep watching after a transient fault
+                log.exception("auto-monitor tick failed")
+    finally:
+        if owns:
+            worker_lease.release("monitor", holder)

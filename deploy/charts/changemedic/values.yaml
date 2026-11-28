@@ -1,4 +1,17 @@
-replicaCount: 1
+# Two replicas: singleton jobs are protected by database leases
+# (changemedic/worker_lease.py), so neither monitoring nor remediation runs
+# twice. The ledger and capsules are in shared Postgres/PVC storage.
+replicaCount: 2
+
+strategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxSurge: 1
+    maxUnavailable: 0
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
 
 image:
   repository: ghcr.io/its-sujeet/changemedic-api
