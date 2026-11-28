@@ -117,6 +117,11 @@ kubectl create namespace demo --dry-run=client -o yaml | kubectl apply -f - >/de
 helm upgrade --install payments-api deploy/charts/payments-api -n demo \
   --set nameOverride=payments-api --set image.repository=ghcr.io/its-sujeet/changemedic-payments-api \
   --set image.tag=1.0.0 --set image.pullPolicy=Never --wait --timeout 4m >/dev/null
+# The demo-workloads PodMonitor selects pods named checkout-api; without this
+# second release the monitoring gate reports that target as unknown.
+helm upgrade --install checkout-api deploy/charts/payments-api -n demo \
+  --set nameOverride=checkout-api --set image.repository=ghcr.io/its-sujeet/changemedic-payments-api \
+  --set image.tag=1.0.0 --set image.pullPolicy=Never --wait --timeout 4m >/dev/null
 
 echo "==> observability stack"
 helm repo add prometheus-community https://prometheus-community.github.io/helm-charts >/dev/null 2>&1 || true
@@ -171,7 +176,7 @@ curl -fsS "https://$HOST/healthz" >/dev/null
 curl -fsS "https://grafana-$HOST/api/health" -u admin:changemedic-grafana >/dev/null
 kubectl -n observability get pods --no-headers | grep -vE 'Running|Completed' && exit 1 || true
 echo
-ADMIN_PASSWORD="$(grep -A1 'admin password:' /tmp/cm-install.log | tail -1 | sed 's/^ *//')"
+ADMIN_PASSWORD="$(grep 'admin password:' /tmp/cm-install.log | sed 's/.*admin password: *//')"
 echo "    ChangeMedic: https://$HOST"
 echo "    login:       admin@changemedic.local / ${ADMIN_PASSWORD:-<see /tmp/cm-install.log>}"
 echo "    Grafana:     https://grafana-$HOST (admin / changemedic-grafana)"
