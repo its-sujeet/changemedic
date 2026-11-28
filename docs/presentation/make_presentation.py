@@ -104,7 +104,7 @@ def table(headers, rows, *, x=0.6, y=1.45, w=12.1, widths=None, size=11.5):
     shape = s.shapes.add_table(len(rows) + 1, len(headers), Inches(x), Inches(y), Inches(w), Inches(4.9))
     tbl = shape.table
     if widths:
-        for col, pct in zip(tbl.columns, widths):
+        for col, pct in zip(tbl.columns, widths, strict=False):
             col.width = Inches(w * pct)
     for c, head in enumerate(headers):
         cell = tbl.cell(0, c)
