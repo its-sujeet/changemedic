@@ -614,7 +614,7 @@ that accepts it, and Helm's `--wait` blocks on a `WaitForFirstConsumer` backup
 PVC that no pod mounts until the CronJob runs — the installer waits for the
 Deployment rollout instead.
 
-## P15 — observability agents, log detection and AI groundwork (in progress, 2026-11-26)
+## P15 — observability agents, log detection and AI groundwork (done except Shirudo gating, 2026-11-26)
 
 | Check | Result |
 |---|---|
