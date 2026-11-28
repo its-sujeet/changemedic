@@ -98,8 +98,9 @@ aws ec2 start-instances --instance-ids i-0df53b6329b83db77 --region ap-south-1
 ## Restart with a stable address
 
 The Elastic IP `13.127.104.120` (`eipalloc-0b011958f02c67274`) was **released on
-2026-11-27** on request. The instance is stopped and has no public IP now; the
-next start will receive a new dynamic address. That means the ingress host,
+2026-11-27**, and EC2 instance `i-0df53b6329b83db77` was **terminated on
+2026-11-28** on request. A fresh deployment must create a new instance:
+`./scripts/redeploy-fast.sh --create`. That means the ingress host,
 `externalUrl`, k3s API SAN and both Let's Encrypt certificates must be updated
 again on the next start (the old names belong to released addresses):
 

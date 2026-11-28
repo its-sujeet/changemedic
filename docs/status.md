@@ -592,7 +592,7 @@ the cheap path the synopsis describes. Nothing was created on EKS.
 
 | Check | Result |
 |---|---|
-| Instance | `i-0df53b6329b83db77`, `13.127.104.120` while running (Elastic IP released 2026-11-27; instance stopped, no public IP), Ubuntu 24.04, security group `sg-0df10276733972aae` (22/6443 from the operator IP, 80/443 public) |
+| Instance | `i-0df53b6329b83db77`, `13.127.104.120` while running (Elastic IP released 2026-11-27; instance terminated 2026-11-28), Ubuntu 24.04, security group `sg-0df10276733972aae` (22/6443 from the operator IP, 80/443 public) |
 | Cluster | k3s v1.37.2, Traefik ingress + local-path storage, remote `kubectl` over the public API |
 | Images | built on the node, imported into containerd, `imagePullPolicy: Never` (GHCR/ECR need credentials this identity does not have) |
 | Database | Postgres 16 StatefulSet on a 10Gi PVC; API uses `psycopg` with the URL from Secret `changemedic-db`; full suite passes against it, and CI runs it as a second job |
@@ -606,7 +606,7 @@ the cheap path the synopsis describes. Nothing was created on EKS.
 | Full incident chain on production | injected S5 (`image.tag=1.1.0`) → `HighErrorRate` fired → Alertmanager webhook → `inc-20261118-134917-fdf7` (`code_regression`, 0.78, `trigger_source=alertmanager`) → 8-stage capsule (16 artefacts, integrity ok) → `code_regression reproduced in cm-repro-20261118-134917-fdf7` → approved `helm rollback checkout-api -> revision 1` → `pods Ready and 0% error rate over the last 60s (prometheus measurement)` → `resolved`, `verified=true`; the demo workload is healthy again |
 | CI | 8 jobs green, including `unit tests on Postgres` against a Postgres 16 service container |
 | Grafana | exposed on its own https hostname `https://grafana-13-127-104-120.nip.io` with a second Let's Encrypt certificate; `/api/health` 200 with verify=0 and both provisioned dashboards readable. The pod runs in `monitoring` like the rest of the stack — the old port-forward was only a way to reach its in-cluster Service |
-| Stop / restart | instance stopped and started again; the released public IP was replaced with Elastic IP `13.127.104.120` (`eipalloc-0b011958f02c67274`, released 2026-11-27), the k3s API SAN and the ingress host were updated, a new Let's Encrypt certificate was issued for the new name, and all data (Postgres, projects, incidents, capsule) survived the restart |
+| Stop / restart | instance stopped and started again; the released public IP was replaced with Elastic IP `13.127.104.120` (`eipalloc-0b011958f02c67274`, released 2026-11-27; instance terminated 2026-11-28), the k3s API SAN and the ingress host were updated, a new Let's Encrypt certificate was issued for the new name, and all data (Postgres, projects, incidents, capsule) survived the restart |
 
 The harness needed two production-specific fixes, both now in the gate: the
 session cookie is `Secure` so a local HTTP port-forward needs a cookie policy
