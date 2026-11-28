@@ -5,7 +5,7 @@ from __future__ import annotations
 from changemedic.auth import Actor
 from changemedic.config import Settings
 from changemedic.incidents import create_incident
-from changemedic.models import ProjectMember
+from changemedic.models import ProjectMember, User
 
 
 def alert_payload():
@@ -41,6 +41,15 @@ def alert_payload():
     }
 
 
+def make_client(db, email="alert-client@example.com"):
+    """Postgres enforces the user FK that SQLite lets slide: create a real user."""
+    user = User(email=email, password_hash="x", role="client")
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return Actor(id=user.id, email=user.email, role="client")
+
+
 def test_admin_sees_every_alert(db):
     from changemedic.alerts import collect
     from changemedic.models import Project
@@ -60,9 +69,9 @@ def test_client_sees_only_invited_project_alerts(db):
     from changemedic.projects import ensure_default_project
 
     default_id = ensure_default_project(db).id
-    db.add(ProjectMember(user_id=7, project_id=default_id))
+    client = make_client(db, "alert-scope@example.com")
+    db.add(ProjectMember(user_id=client.id, project_id=default_id))
     db.commit()
-    client = Actor(id=7, email="dev@example.com", role="client")
     out = collect(client, Settings(prometheus_url="http://p.test"), get=lambda *a, **k: alert_payload(), db=db)
     assert {a["project_id"] for a in out["alerts"]} == {default_id}
     assert out["counts"] == {"firing": 1, "pending": 0}
@@ -94,12 +103,13 @@ def test_notifications_are_scoped_to_projects(db):
         trigger_source="monitor",
         alert_fingerprint="n1",
     )
-    db.add(ProjectMember(user_id=7, project_id=default_id))
+    client_actor = make_client(db, "notify-scope@example.com")
+    db.add(ProjectMember(user_id=client_actor.id, project_id=default_id))
     db.commit()
 
-    client = collect(Actor(id=7, email="dev@example.com", role="client"), db=db)
+    client = collect(client_actor, db=db)
     assert client["notifications"]
     assert all(n["project_id"] == default_id for n in client["notifications"])
 
-    other = collect(Actor(id=8, email="nobody@example.com", role="client"), db=db)
+    other = collect(make_client(db, "no-access@example.com"), db=db)
     assert other["notifications"] == []
