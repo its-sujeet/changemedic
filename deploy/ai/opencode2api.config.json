@@ -1,0 +1,40 @@
+{
+  "listen": "0.0.0.0:10181",
+  "server_keys": ["LOCAL_KEY_PLACEHOLDER"],
+  "zen_keys": [],
+  "go_keys": [],
+  "anonymous": true,
+  "proxies": ["direct"],
+  "proxyfile": "",
+  "upstream": {
+    "zen": "https://opencode.ai/zen",
+    "go": "https://opencode.ai/zen/go",
+    "anonymous": "https://opencode.ai/inference"
+  },
+  "retry": {
+    "max_attempts": 3,
+    "timeout_seconds": 300
+  },
+  "models": {
+    "refresh_seconds": 300,
+    "protocols": {},
+    "free_only": true
+  },
+  "performance": {
+    "max_idle_conns": 512,
+    "max_idle_conns_per_host": 64,
+    "connect_timeout_seconds": 5,
+    "failure_cooldown_seconds": 15,
+    "max_anonymous_exits": 8,
+    "free_tier_block_seconds": 900
+  },
+  "logging": {
+    "level": "info",
+    "ring_size": 2000,
+    "dump_request_bodies": false
+  },
+  "webui": {
+    "enabled": false
+  },
+  "prefer": "go"
+}

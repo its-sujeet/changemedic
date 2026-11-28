@@ -130,12 +130,13 @@ node without a tested rollback path and a maintenance window.
 
 ## Open decisions to settle when we start
 
-- **Model**: decided for the first pass — the local OpenCode bridge
-  (`opencode2api`, `http://127.0.0.1:10181/v1`, key `public`, model
-  `hy4-flash-free`) already works with the advisory reviewer; `scripts/ai-bridge.sh`
-  exposes it to EC2 over a reverse SSH tunnel. It is a hosted-model bridge, not a
-  GPU-local model, so free-tier rate limits still apply; swap `CM_AI_MODEL` or
-  `CM_AI_URL` without code changes when a dedicated model is available.
+- **Model**: decided for the first pass — run the same `opencode2api` bridge on
+  the EC2 node itself (`deploy/ai/install-bridge.sh`), no SSH tunnel and no
+  workstation dependency. ChangeMedic reaches it at `http://<node-ip>:10181/v1`
+  with a key from Secret `changemedic/ai-key`; the verified model is
+  `hy4-flash-free`. It is a hosted-model bridge using OpenCode's anonymous lane,
+  so free-tier rate limits still apply; swap `CM_AI_MODEL`/`CM_AI_URL` without
+  code changes when a dedicated model is available.
 - **Registry for upatches**: local OCI registry on the dev VM, or request ECR rights.
 - **Target for Shirudo**: separate hardened node (recommended) vs patching the EC2
   kernel. The latter needs a tested rollback and a maintenance window.
