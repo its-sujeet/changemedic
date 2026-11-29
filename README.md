@@ -201,7 +201,7 @@ configured, the stage says so instead of claiming a pass. Synopsis-to-code
 mapping: `docs/synopsis-coverage.md`. For a teacher or reviewer, see
 `docs/presentation/`: a 10-slide deck with speaker notes, a minute-by-minute
 demo script (`TEACHER_GUIDE.md`), a 25-minute live showcase runbook
-(`LIVE_DEMO_PLAN.md`) and real console screenshots.
+(`LIVE_DEMO_PLAN.md` and `LIVE_FAULT_DEMO.md`) and real console screenshots.
 
 ### Demo controls (admin, opt-in)
 

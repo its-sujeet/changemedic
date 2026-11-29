@@ -110,7 +110,13 @@ $SSH 'set -e; cd ~/changemedic
     sudo docker build -q -t "$ref" "$ctx" >/dev/null
     sudo docker save "$ref" | sudo k3s ctr images import - >/dev/null
     echo "image $name loaded"
-  done' || { echo "image build failed" >&2; exit 1; }
+  done
+  # The S5 demo needs the genuinely buggy prior build on the node. Building it
+  # here means the live fault can be triggered immediately after deployment.
+  sudo docker build -q --build-arg VARIANT=v1.1.0 --build-arg APP_VERSION=1.1.0 \
+    -t ghcr.io/its-sujeet/changemedic-payments-api:1.1.0 services/demo-payments-api >/dev/null
+  sudo docker save ghcr.io/its-sujeet/changemedic-payments-api:1.1.0 | sudo k3s ctr images import - >/dev/null
+  echo "image buggy loaded"' || { echo "image build failed" >&2; exit 1; }
 
 echo "==> namespaces, demo workload, Postgres"
 kubectl create namespace demo --dry-run=client -o yaml | kubectl apply -f - >/dev/null

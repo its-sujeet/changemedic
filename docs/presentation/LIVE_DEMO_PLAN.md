@@ -146,6 +146,9 @@ curl -s -c /tmp/showcase-client.jar -X POST $BASE/auth/signup \
   -d "{\"token\":\"$TOKEN\",\"email\":\"showcase-client@example.com\",\"password\":\"showcase-123\"}"
 ```
 
+For the fault-injection part only, `LIVE_FAULT_DEMO.md` has an expanded,
+command-by-command script with speaker lines and a failure-recovery table.
+
 ## 3. Show plan — 25 minutes
 
 | Time | Screen | Action | Expected observation | Point to make |
