@@ -2965,34 +2965,8 @@ function alertsCard(data) {
 
 // Baselines are observations, not incidents: a sustained deviation is shown
 // here and never calls the incident pipeline.
-// The AI agent is shown here so the developer sees permissions and decisions
-// without opening an incident. The full editor lives in the capsule tab.
-function aiAgentCard() {
-  const card = section("AI agent", chip("scoped to this project"));
-  const body = el("div", "card-body");
-  const policy = state.aiAgent.policy;
-  if (policy) {
-    body.append(el("div", "nmeta", "autonomy " + policy.autonomy + " · allowed " + (policy.allowed_actions || []).join(", ") + " · max risk " + policy.max_risk));
-  }
-  const actions = state.aiAgent.actions || [];
-  if (!actions.length) {
-    body.append(el("div", "note", "No AI decisions recorded yet. Open an incident → Capsule to run the agent and set permissions."));
-  } else {
-    for (const a of actions.slice(0, 6)) {
-      const row = el("div", "row");
-      const d = a.decision || {};
-      const link = el("a", null, a.incident_id.slice(0, 18));
-      link.href = "#/incidents/" + encodeURIComponent(a.incident_id);
-      row.append(link);
-      row.append(el("span", null, a.status + " · " + a.action + " · " + (d.risk || "")));
-      row.append(el("span", "muted", a.reason || ""));
-      body.append(row);
-    }
-  }
-  card.append(body);
-  return card;
-}
-
+// Baselines are observations, not incidents: a sustained deviation is shown
+// here and never calls the incident pipeline.
 function baselineCard(data) {
   const card = section("Baseline deviations", chip("observation only"));
   const body = el("div", "card-body");
