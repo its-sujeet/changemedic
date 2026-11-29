@@ -211,7 +211,7 @@ def investigate(
     )
 
     current = latest_deployment(db, incident.service, incident.namespace, project.id)
-    last_good = last_good_deployment(db, incident.service, incident.namespace, project.id)
+    last_good = last_good_deployment(db, incident.service, incident.namespace, project.id, current=current)
     # A thin CI report (image + revision) is enough to attribute a change but not
     # to reproduce it. Capture the running manifest while we can still see it.
     captured = False
@@ -509,7 +509,7 @@ def remediate(
     decision = policies.decide(incident.fault_class, settings.mode, incident.namespace)
     policy = policies.for_fault(incident.fault_class or "")
     current = latest_deployment(db, incident.service, incident.namespace, project.id)
-    last_good = last_good_deployment(db, incident.service, incident.namespace, project.id)
+    last_good = last_good_deployment(db, incident.service, incident.namespace, project.id, current=current)
 
     try:
         plan = plan_remediation(

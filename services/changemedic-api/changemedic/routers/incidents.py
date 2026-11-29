@@ -116,8 +116,10 @@ def detail(
         )
     )
     scope = incident.project_id or None
-    last_good = last_good_deployment(db, incident.service, incident.namespace, scope)
     current = latest_deployment(db, incident.service, incident.namespace, scope)
+    last_good = last_good_deployment(
+        db, incident.service, incident.namespace, scope, current=current
+    )
     capsule = capsule_json(incident)
 
     base = IncidentOut.model_validate(incident)

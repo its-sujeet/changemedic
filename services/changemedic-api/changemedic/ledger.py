@@ -60,8 +60,18 @@ def latest_deployment(
 
 
 def last_good_deployment(
-    db: Session, service: str, namespace: str, project_id: str | None = None
+    db: Session,
+    service: str,
+    namespace: str,
+    project_id: str | None = None,
+    current: Deployment | None = None,
 ) -> Deployment | None:
+    """The newest healthy row that would actually change what is running.
+
+    Repeated reports can leave healthy rows with the same values hash as the
+    failing release (a rollback to such a revision changes nothing). When a
+    current row is supplied, skip those no-op candidates.
+    """
     stmt = _scoped(
         select(Deployment)
         .where(
@@ -70,10 +80,20 @@ def last_good_deployment(
             Deployment.is_last_good.is_(True),
         )
         .order_by(Deployment.deployed_at.desc(), Deployment.id.desc())
-        .limit(1),
+        .limit(50),
         project_id,
     )
-    return db.scalars(stmt).first()
+    rows = list(db.scalars(stmt).all())
+    if current is not None:
+        def same_release(row: Deployment) -> bool:
+            if row.image_tag != current.image_tag:
+                return False
+            if row.values_hash or current.values_hash:
+                return row.values_hash == current.values_hash
+            return row.values_json == current.values_json
+
+        rows = [row for row in rows if not same_release(row)]
+    return rows[0] if rows else None
 
 
 def record_deployment(
