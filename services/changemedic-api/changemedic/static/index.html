@@ -705,6 +705,9 @@
   .toast.bad { border-left-color: var(--bad); }
   .toast.ok { border-left-color: var(--ok); }
   .toast.warn { border-left-color: var(--warn); }
+  @keyframes stage-pulse { 0%,100% { opacity:.35; transform:scale(.9); } 50% { opacity:1; transform:scale(1.25); } }
+  .stage.running .stage-dot { animation: stage-pulse 1s ease-in-out infinite; color: var(--accent); border-color: var(--accent); }
+  .stage.running { border-left-color: var(--accent); }
   .toast .close { margin-left: auto; background: none; border: 0; color: var(--faint); cursor: pointer; font-size: 14px; line-height: 1; }
   @keyframes slide-in { from { transform: translateY(6px); opacity: 0; } to { transform: none; opacity: 1; } }
 
@@ -1506,10 +1509,14 @@ function stageCard(detail) {
     return r;
   })());
 
+  const busyStages = state.busy.has("investigate") ? [2, 3, 4, 5]
+    : state.busy.has("reproduce") ? [6]
+    : (state.busy.has("remediate") || state.busy.has("apply")) ? [7, 8] : [];
   for (const s of stages) {
-    const row = el("div", "stage " + (s.status || ""));
+    const animating = busyStages.includes(s.stage) && s.status !== "done";
+    const row = el("div", "stage " + (s.status || "") + (animating ? " running" : ""));
     const dot = el("div", "stage-dot");
-    dot.textContent = s.status === "done" ? "✓" : s.status === "failed" ? "!" : String(s.stage);
+    dot.textContent = animating ? "•" : s.status === "done" ? "✓" : s.status === "failed" ? "!" : String(s.stage);
     row.append(dot);
 
     const main = el("div", "stage-main");
@@ -2040,6 +2047,81 @@ async function aiReviewCard(detail) {
   return card;
 }
 
+async function aiAgentCard(detail) {
+  const card = section("AI agent · permissions & log", chip("project scoped"));
+  const body = el("div", "card-body");
+  card.append(body);
+  const projectId = detail.project_id || (currentProject() || {}).id;
+  if (!projectId) { body.append(el("div", "muted", "No project for this incident.")); return card; }
+
+  const render = async () => {
+    clear(body);
+    let policy = { enabled: false, autonomy: "suggest", allowed_actions: ["review", "patch"], max_risk: "medium" };
+    let log = { actions: [] };
+    try { policy = await api("/projects/" + encodeURIComponent(projectId) + "/ai-policy"); } catch (_) {}
+    try { log = await api("/incidents/" + encodeURIComponent(detail.id) + "/ai-log"); } catch (_) {}
+
+    const form = el("div", "kv");
+    const auto = el("select");
+    for (const v of ["off", "suggest", "approve", "auto"]) {
+      const o = el("option", null, v); o.value = v; o.selected = policy.autonomy === v; auto.append(o);
+    }
+    const maxRisk = el("select");
+    for (const v of ["low", "medium", "high"]) {
+      const o = el("option", null, v); o.value = v; o.selected = policy.max_risk === v; maxRisk.append(o);
+    }
+    const allowed = {};
+    for (const a of ["review", "patch", "remediate"]) {
+      const label = el("label", "chip");
+      const box = el("input"); box.type = "checkbox"; box.checked = (policy.allowed_actions || []).includes(a);
+      allowed[a] = box; label.append(box, document.createTextNode(" " + a)); form.append(label);
+    }
+    const row1 = el("div", "kv-row"); row1.append(el("span", "k", "autonomy"), auto); form.append(row1);
+    const row2 = el("div", "kv-row"); row2.append(el("span", "k", "max risk"), maxRisk); form.append(row2);
+    body.append(form);
+    const save = el("button", "btn btn-ghost", "Save permissions");
+    save.type = "button";
+    save.addEventListener("click", async () => {
+      try {
+        await api("/projects/" + encodeURIComponent(projectId) + "/ai-policy", {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            enabled: auto.value !== "off",
+            autonomy: auto.value,
+            allowed_actions: Object.keys(allowed).filter((k) => allowed[k].checked),
+            max_risk: maxRisk.value,
+          }),
+        });
+        toast("AI agent permissions saved", "ok"); await render();
+      } catch (err) { toast(err.message, "bad"); }
+    });
+    const run = el("button", "btn btn-ghost", "Run agent on this incident");
+    run.type = "button";
+    run.addEventListener("click", async () => {
+      try {
+        const out = await api("/incidents/" + encodeURIComponent(detail.id) + "/ai-agent/run", { method: "POST" });
+        toast("agent " + out.status + " · " + out.action, "ok"); await render();
+      } catch (err) { toast(err.message, "bad"); }
+    });
+    const bar = el("div", "demo-actions"); bar.append(save, run); body.append(bar);
+
+    body.append(el("div", "card-note", "Every decision is logged. Auto applies only the tested remediation path; patch output stays a proposal."));
+    const logBox = el("div");
+    if (!log.actions.length) logBox.append(el("div", "muted", "No agent runs yet."));
+    else for (const a of log.actions) {
+      const r = el("div", "row");
+      const d = a.decision || {};
+      r.append(el("span", null, a.status + " · " + a.action + " · " + (d.risk || "") + " · " + ago(a.created_at)));
+      r.append(el("span", "muted", a.reason || ""));
+      logBox.append(r);
+    }
+    body.append(logBox);
+  };
+  await render();
+  return card;
+}
+
 async function capsuleView(detail) {
   const root = el("div");
   const c = section("capsule.json", chip("sealed document"));
@@ -2067,6 +2149,7 @@ async function capsuleView(detail) {
   }
   root.append(c);
   root.append(await aiReviewCard(detail));
+  root.append(await aiAgentCard(detail));
   return root;
 }
 

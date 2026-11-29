@@ -287,3 +287,42 @@ class WorkerLease(Base):
     name: Mapped[str] = mapped_column(String(64), primary_key=True)
     holder: Mapped[str] = mapped_column(String(64), default="")
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class AiPolicy(Base):
+    """Per-project permissions for the AI agent.
+
+    A project member owns these settings; the agent reads them on every run.
+    """
+
+    __tablename__ = "ai_policies"
+
+    project_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("projects.id"), primary_key=True
+    )
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    autonomy: Mapped[str] = mapped_column(String(16), default="suggest")
+    allowed_actions: Mapped[str] = mapped_column(Text, default='["review","patch"]')
+    allowed_namespaces: Mapped[str] = mapped_column(Text, default="[]")
+    max_risk: Mapped[str] = mapped_column(String(16), default="medium")
+    updated_by: Mapped[str] = mapped_column(String(128), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AiAction(Base):
+    """Every AI decision and what it was allowed to do, as an audit log."""
+
+    __tablename__ = "ai_actions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    incident_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("incidents.id"), index=True
+    )
+    project_id: Mapped[str] = mapped_column(String(64), default="", index=True)
+    action: Mapped[str] = mapped_column(String(32), default="review")
+    decision: Mapped[str] = mapped_column(Text, default="{}")
+    status: Mapped[str] = mapped_column(String(32), default="proposed")
+    reason: Mapped[str] = mapped_column(Text, default="")
+    input_hash: Mapped[str] = mapped_column(String(64), default="", index=True)
+    model: Mapped[str] = mapped_column(String(128), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

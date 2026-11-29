@@ -671,6 +671,17 @@ Deployment rollout instead.
 | Live proof | admin: badge `4`, drawer with 4 firing alerts and 7 notifications, 0 uncaught errors; client invited to `payments-api-demo`: alert counts `{firing: 0, pending: 0}` (cluster-level alerts with no project are hidden) and notifications only for `payments-api-demo` |
 | Tests | four new tests cover admin/client alert visibility, outage handling and notification scoping; 275 tests pass |
 
+## P19 — AI agent with developer-owned permissions (2026-11-29)
+
+| Check | Result |
+|---|---|
+| Agent | `ai_agent.py` reads the incident evidence, asks the configured model for `action/reason/risk/confidence/patch`, then applies the project's permissions before doing anything |
+| Developer controls | `GET/PATCH /projects/{slug}/ai-policy` lets a project member set `enabled`, `autonomy` (`off/suggest/approve/auto`), `allowed_actions`, `allowed_namespaces` and `max_risk`. Every change is audited. |
+| Safe execution | Only the tested remediation path can run automatically (`remediate_incident(approved=True)`); patch output stays a proposal. Blocked decisions are logged with the reason. |
+| Logs | `GET /incidents/{id}/ai-log` returns every decision with status, action, reason, model and timestamp; the console renders the permissions form and the log in the capsule tab. |
+| UI animation | Re-investigate now animates stages 2–5 with a pulse while the API polls; resolved/verified cases keep their diagnosis and the button is disabled so a re-run against a healthy cluster cannot erase the proven cause. |
+| Tests | `test_ai_agent.py` covers defaults, project policy writes, blocked actions and the log endpoint; 284 tests pass. |
+
 ## Remaining work
 
 1. ~~Demo script~~ — `docs/demo.md`.
