@@ -57,18 +57,23 @@ for p in 22 6443; do
     --protocol tcp --port $p --cidr $MYIP/32 >/dev/null 2>&1 || true
 done
 
-cat > /tmp/cm-san.py <<PY
+cat > /tmp/cm-san.py <<'PY'
+import os
+
 p = "/etc/systemd/system/k3s.service"
-s = open(p).read()
-ip = "$IP"
-if ip not in s:
-    needle = "    server \\\\\n"
-    s = s.replace(needle, needle + "\t'--tls-san' \\\\\n\t'" + ip + "' \\\\\n", 1)
-    open(p, "w").write(s)
+ip = os.environ["NEW_IP"]
+lines = open(p).read().splitlines()
+for i, line in enumerate(lines):
+    if line.strip() == "server " + '\\':
+        lines.insert(i + 1, "'--tls-san'")
+        lines.insert(i + 2, "'" + ip + "' " + '\\')
+        break
+open(p, "w").write("\n".join(lines) + "\n")
 PY
 B64=$(base64 -w0 /tmp/cm-san.py)
 ssh -i ~/.ssh/changemedic-k3s.pem ubuntu@$IP \
-  "echo $B64 | base64 -d | sudo python3 - && sudo systemctl daemon-reload && sudo systemctl restart k3s"
+  "echo $B64 | base64 -d | sudo env NEW_IP=$IP python3 - && \
+   sudo systemctl daemon-reload && sudo systemctl restart k3s"
 
 ssh -i ~/.ssh/changemedic-k3s.pem ubuntu@$IP 'sudo cat /etc/rancher/k3s/k3s.yaml' > /tmp/cm-k3s.yaml
 sed -i "s#https://127.0.0.1:6443#https://$IP:6443#" /tmp/cm-k3s.yaml
