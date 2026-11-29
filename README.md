@@ -199,7 +199,7 @@ still pass its own checks. Register the checks on the project (console →
 A failing check fails the stage even when the fault is gone. With no suite
 configured, the stage says so instead of claiming a pass. Synopsis-to-code
 mapping: `docs/synopsis-coverage.md`. For a teacher or reviewer, see
-`docs/presentation/`: a 43-slide deck with speaker notes and deep-dive appendix, a minute-by-minute
+`docs/presentation/`: a 10-slide deck with detailed speaker notes and screenshots, a minute-by-minute
 demo script and real console screenshots.
 
 ### Demo controls (admin, opt-in)
