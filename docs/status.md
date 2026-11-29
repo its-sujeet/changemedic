@@ -682,6 +682,18 @@ Deployment rollout instead.
 | UI animation | Re-investigate now animates stages 2–5 with a pulse while the API polls; resolved/verified cases keep their diagnosis and the button is disabled so a re-run against a healthy cluster cannot erase the proven cause. |
 | Tests | `test_ai_agent.py` covers defaults, project policy writes, blocked actions and the log endpoint; 284 tests pass. |
 
+## P20 — Dashboard-level AI trigger, Loki logs, and scoped incident lists (2026-11-30)
+
+| Check | Result |
+|---|---|
+| AI card on the dashboard | `aiAgentCard()` now renders on the project dashboard and on incident overview, not only in the capsule tab. It exposes the permissions form, **Run agent on latest incident** / **Run agent on this incident**, the decision log, and a **Last AI run** panel that appears immediately after a click. |
+| Immediate feedback | `runAgent()` disables the button, shows `Running AI agent…`, writes `state.aiAgent.last`, and re-renders. A no-incident case writes a visible `blocked` result instead of failing silently. |
+| Loki card on the dashboard | `logCard(project.id)` renders the last 30 minutes of Loki lines for the selected project via `GET /dashboards/projects/{slug}/logs`. Live: 20 log lines rendered on the client dashboard. |
+| Live AI run as client | Logged in as `showcase-checkout@example.com`, clicking **Run agent on latest incident** produced action id 10: `proposed · review · fallback-rules`, incident `inc-20261129-190006-da8a`, and **Last AI run · 9s ago** appeared in the card. |
+| Scoping bug found and fixed | `list_incidents()` applied `.limit(limit)` *before* filtering by `visible_project_ids`. A client invited only to `checkout-api-demo` saw `[]` for `/incidents?limit=1` because the newest row belonged to `payments-api-changemedic`, so the dashboard had no incident to run the agent on. The query now filters by visibility first, then orders and limits. |
+| Live proof of the fix | As the client, `GET /incidents?limit=1` → `inc-20261129-190006-da8a checkout-api-demo resolved`; as admin the same call → `inc-20261129-202051-f5ba payments-api-changemedic`. Regression test `test_client_list_scopes_before_limit` in `test_auth.py` pins this. |
+| Verification | 289 tests pass, ruff clean, CI green; image rebuilt on EC2 and imported into k3s, `changemedic` deployment rolled out. |
+
 ## Remaining work
 
 1. ~~Demo script~~ — `docs/demo.md`.
