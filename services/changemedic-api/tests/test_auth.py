@@ -138,3 +138,53 @@ def test_stored_github_token_is_encrypted(client, db):
     assert "ghp_encrypt_me" not in r.text
     assert "ghp_encrypt_me" not in client.get("/projects/payments-api-demo/github").text
 
+
+
+def test_client_list_scopes_before_limit(client, db):
+    """A small ?limit= must not hide a client's own incident behind newer rows
+    that belong to a project the client cannot see."""
+    from datetime import timedelta
+
+    from changemedic.models import Incident
+
+    csrf = login(client)
+    for slug in ("checkout-api-demo", "payments-api-changemedic"):
+        r = client.post(
+            "/projects",
+            json={"slug": slug, "service": slug, "namespace": "demo"},
+            headers={"X-CSRF-Token": csrf},
+        )
+        assert r.status_code == 201, r.text
+
+    mine = client.post(
+        "/incidents", json={"project": "checkout-api-demo", "title": "mine"},
+        headers={"X-CSRF-Token": csrf},
+    ).json()
+    other = client.post(
+        "/incidents", json={"project": "payments-api-changemedic", "title": "other"},
+        headers={"X-CSRF-Token": csrf},
+    ).json()
+
+    # Make the invisible incident strictly newest so the old code's
+    # order-by -> limit -> filter path would return an empty list.
+    rows = {r.id: r for r in db.query(Incident).filter(Incident.id.in_([mine["id"], other["id"]])).all()}
+    rows[other["id"]].created_at = rows[mine["id"]].created_at + timedelta(seconds=5)
+    db.commit()
+
+    invite = client.post(
+        "/auth/invites",
+        json={"email": "dev@example.com", "role": "client", "project_ids": ["checkout-api-demo"]},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert invite.status_code == 201, invite.text
+    token = invite.json()["token"]
+
+    from changemedic.main import app
+
+    with TestClient(app) as dev:
+        assert dev.post(
+            "/auth/signup",
+            json={"token": token, "email": "dev@example.com", "password": "long-enough"},
+        ).status_code == 200
+        latest = dev.get("/incidents?limit=1").json()
+        assert [i["id"] for i in latest] == [mine["id"]]

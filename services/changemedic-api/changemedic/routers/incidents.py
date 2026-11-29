@@ -55,13 +55,18 @@ def list_incidents(
     status_filter: str | None = Query(default=None, alias="status"),
     project: str | None = Query(default=None, description="project slug"),
 ) -> list[Incident]:
-    stmt = select(Incident).order_by(Incident.created_at.desc()).limit(limit)
+    visible = auth.visible_project_ids(db, actor)
+    if not visible:
+        return []
+    # Scope BEFORE limiting: otherwise a client with old incidents is shown an
+    # empty list because the newest N rows all belong to other projects.
+    stmt = select(Incident).where(Incident.project_id.in_(visible))
     if status_filter:
         stmt = stmt.where(Incident.status == status_filter)
     if project:
         stmt = stmt.where(Incident.project_id == project)
-    visible = auth.visible_project_ids(db, actor)
-    return [row for row in db.scalars(stmt) if row.project_id in visible]
+    stmt = stmt.order_by(Incident.created_at.desc()).limit(limit)
+    return list(db.scalars(stmt).all())
 
 
 @router.post("", response_model=IncidentOut, status_code=201)

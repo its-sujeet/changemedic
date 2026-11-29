@@ -2069,7 +2069,16 @@ function aiAgentCard(detail) {
         const list = await api("/incidents?limit=1");
         id = (list || [])[0] && list[0].id;
       }
-      if (!id) { toast("no incident to act on yet", "warn"); return; }
+      if (!id) {
+        state.aiAgent.last = {
+          status: "blocked", action: "none", model: "ui",
+          reason: "No incident is visible for this project yet — trigger a fault first.",
+          incident_id: "", ran_at: new Date().toISOString(),
+        };
+        toast("no incident to act on yet — trigger a fault first", "warn");
+        await render();
+        return;
+      }
       const out = await api("/incidents/" + encodeURIComponent(id) + "/ai-agent/run", { method: "POST" });
       state.aiAgent.last = { ...out, incident_id: id, ran_at: new Date().toISOString() };
       toast("AI agent: " + out.status + " · " + out.action + " · " + out.model, "ok");
