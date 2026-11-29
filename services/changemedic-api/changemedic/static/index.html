@@ -4235,8 +4235,12 @@ function route() {
 
 // -- sign in ------------------------------------------------------------------
 
-function autofillLogin() {
-  const demo = (state.apiInfo || {}).demo_login;
+async function autofillLogin() {
+  let demo = (state.apiInfo || {}).demo_login;
+  if (!demo) {
+    try { state.apiInfo = await api("/api"); demo = state.apiInfo.demo_login; }
+    catch (_) { return; }
+  }
   if (!demo) return;
   const form = $("#login-form");
   if (!form || !$("#login-screen") || $("#login-screen").hidden) return;
