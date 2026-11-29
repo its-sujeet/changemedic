@@ -1374,8 +1374,10 @@ function actionSpecs(detail) {
       key: "investigate",
       label: detail.capsule_path ? "Re-investigate" : "Investigate",
       icon: "refresh",
-      enabled: !running && !transient,
-      why: "Collect evidence, correlate and rank hypotheses (safe to repeat)",
+      enabled: !running && !transient && !(detail.status === "resolved" && detail.verified),
+      why: detail.status === "resolved" && detail.verified
+        ? "Closed case: diagnosis is preserved; open a new incident for new evidence"
+        : "Collect evidence, correlate and rank hypotheses (safe to repeat)",
     },
     {
       key: "reproduce",

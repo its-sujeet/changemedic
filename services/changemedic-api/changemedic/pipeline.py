@@ -346,6 +346,14 @@ def investigate_incident(incident_id: str, collector: Collector | None = None) -
         if incident is None:
             log.warning("incident %s disappeared before investigation", incident_id)
             return
+        if incident.status == "resolved" and incident.verified and incident.fault_class:
+            # Re-running a closed case against today's healthy cluster would
+            # erase the diagnosis that was proven at the time of the incident.
+            log.info(
+                "incident %s is resolved and verified; keeping diagnosis %s",
+                incident_id, incident.fault_class,
+            )
+            return
         investigate(db, incident, collector=collector)
     finally:
         db.close()
