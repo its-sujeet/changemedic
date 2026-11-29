@@ -3,8 +3,8 @@
 #   helm upgrade --install changemedic deploy/charts/changemedic \
 #     -n changemedic --create-namespace -f deploy/production/values.yaml
 #
-# Everything that must not be in git (admin password, token key, database URL) is
-# in Secrets created by `deploy/production/install.sh`.
+# Demo build: the admin password is deliberately fixed and prefilled. Token key
+# and database URL remain in Secrets created by `deploy/production/install.sh`.
 
 image:
   repository: ghcr.io/its-sujeet/changemedic-api
@@ -22,6 +22,7 @@ auth:
   adminPassword: cm-admin-2026       # fixed demo password
 
 demo:
+  controlsEnabled: true
   loginEnabled: true
   clientEmail: showcase-checkout@example.com
   clientPassword: showcase-checkout-123
