@@ -20,14 +20,16 @@ reviewer** and to answer questions from the code and the live run.
 
 ## How to use the deck
 
-1. Open the PPTX in **Presenter View**; every slide has speaker notes with the
+1. Slide 1 carries the identity block: **Reg No 12303890, Name Sujeet Kumar,
+   Roll No 10**. Say those details before starting the technical story.
+2. Open the PPTX in **Presenter View**; every slide has speaker notes with the
    explanation and the evidence to quote.
-2. The ten slides are the story. The **speaker notes** hold the exact code
+3. The ten slides are the story. The **speaker notes** hold the exact code
    paths, algorithms, queries and configs for questions.
 2. Keep the live URL open: `https://43-205-107-5.nip.io`
    (admin `admin@changemedic.local` / `25naI2SsjAhQlAq6PRToPbua`).
-3. Demo after slide 11 — the screenshots are only backup if the network fails.
-4. Slide 9 states honest limits; slide 10 closes on the live result and Q&A. Teachers reward a
+4. Demo during slide 7 — the screenshots are only backup if the network fails.
+5. Slide 9 states honest limits; slide 10 closes on the live result and Q&A. Teachers reward a
    precise account of what is and is not implemented.
 
 ## Ten-minute demo script

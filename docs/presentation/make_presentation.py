@@ -139,18 +139,31 @@ slide(
     "policy-approved recovery, and verifies the fix with fresh traffic. Every "
     "claim in the synopsis is backed by a live run recorded in docs/status.md "
     "(P0–P18). Do not present it as a dashboard: a dashboard shows symptoms; "
-    "ChangeMedic answers 'what changed, why, and did the fix work?'.",
+    "ChangeMedic answers 'what changed, why, and did the fix work?'. Start by "
+    "introducing yourself with the details on the slide: Reg No 12303890, "
+    "Name Sujeet Kumar, Roll No 10.",
     kicker="synopsis presentation · live proof",
 )
-box(prs.slides[-1], 0.8, 1.5, 11.7, 1.8)
-text(prs.slides[-1], 1.1, 1.75, 11.1, 0.7, "Deployment-aware incident investigation and recovery", 29, FG, True)
-text(prs.slides[-1], 1.1, 2.6, 11.1, 0.4, "Detect → correlate → reproduce → remediate → verify → explain", 18, ACCENT)
+box(prs.slides[-1], 0.8, 1.4, 11.7, 1.7)
+text(prs.slides[-1], 1.1, 1.6, 11.1, 0.7, "Deployment-aware incident investigation and recovery", 28, FG, True)
+text(prs.slides[-1], 1.1, 2.4, 11.1, 0.4, "Detect → correlate → reproduce → remediate → verify → explain", 17, ACCENT)
+
+# Student identity — deliberately on the first slide for the reviewer.
+for x, label, value in [
+    (0.8, "Reg No", "12303890"),
+    (4.75, "Name", "Sujeet Kumar"),
+    (8.7, "Roll No", "10"),
+]:
+    box(prs.slides[-1], x, 3.35, 3.8, 1.05, PANEL, ACCENT)
+    text(prs.slides[-1], x + 0.2, 3.45, 3.4, 0.3, label.upper(), 11, ACCENT, True)
+    text(prs.slides[-1], x + 0.2, 3.8, 3.4, 0.45, value, 18, FG, True)
+
 bullets(
     [
         "Runs on EC2 + k3s with Postgres, Prometheus, Grafana, Alloy and Loki.",
         "Console is one static file; no CDN and no build step.",
         "Developer and admin views are scoped from the project row, not the URL.",
-    ], y=3.9, size=15, gap=0.6,
+    ], y=4.8, size=12.5, gap=0.46,
 )
 
 # ── 2 ──────────────────────────────────────────────────────────────────────
