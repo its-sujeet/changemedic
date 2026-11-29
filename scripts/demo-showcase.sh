@@ -15,7 +15,7 @@ REGION="${REGION:-ap-south-1}"
 INSTANCE="${INSTANCE:-i-0e44fbb32a2c4d8da}"
 KEY_PATH="${KEY_PATH:-$HOME/.ssh/changemedic-k3s.pem}"
 SG="${SG:-sg-0df10276733972aae}"
-KUBECONFIG="${KUBECONFIG:-/tmp/cm-k3s.yaml}"
+export KUBECONFIG="${KUBECONFIG:-/tmp/cm-k3s.yaml}"
 WORK="${WORK:-/tmp/demo-showcase}"
 mkdir -p "$WORK"
 JAR="$WORK/admin.jar"
@@ -93,7 +93,7 @@ lines = open(p).read().splitlines()
 if ip not in "\n".join(lines):
     for i, line in enumerate(lines):
         if line.strip() == "server " + chr(92):
-            lines.insert(i + 1, "'--tls-san'")
+            lines.insert(i + 1, "'--tls-san' " + chr(92))
             lines.insert(i + 2, "'" + ip + "' " + chr(92))
             break
     open(p, "w").write("\n".join(lines) + "\n")
@@ -140,7 +140,8 @@ fault() {
   discover
   export KUBECONFIG
   BASE="https://$HOST"
-  CM_URL="$BASE"
+  export BASE
+  export CM_URL="$BASE"
   ADMIN_PASSWORD="$(kubectl -n changemedic get secret changemedic-auth \
     -o jsonpath='{.data.admin-password}' | base64 -d)"
 
@@ -257,7 +258,7 @@ client_portal() {
   login="$(curl -s -c "$JAR" -X POST "$BASE/auth/login" -H 'content-type: application/json' --data-binary "$admin_body")"
   csrf="$(python3 -c 'import json,sys;print(json.load(sys.stdin)["csrf_token"])' <<< "$login")"
   project="$(curl -s -b "$JAR" "$BASE/projects" | \
-    python3 -c 'import json,sys;d=json.load(sys.stdin);print(d[0]["id"] if d else "")')"
+    python3 -c 'import json,sys;d=json.load(sys.stdin);print(next((p["id"] for p in d if p["id"]=="checkout-api-demo" or p.get("service")=="checkout-api"), d[0]["id"] if d else ""))')"
   [[ -n "$project" ]] || die "no project exists; run --prepare or --fault first"
   invite="$(curl -s -b "$JAR" -X POST "$BASE/auth/invites" \
     -H 'content-type: application/json' -H "X-CSRF-Token: $csrf" \

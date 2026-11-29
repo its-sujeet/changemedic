@@ -36,7 +36,7 @@ echo "==> helm upgrade --install $RELEASE -> $NAMESPACE"
 # --force-conflicts: a remediation performed through the API records this
 # client as a field owner; the next CI deploy must still be able to take over.
 helm upgrade --install "$RELEASE" "$CHART" --namespace "$NAMESPACE" \
-  --reset-values --force-conflicts "${VALUES[@]}"
+  --reset-values --server-side=true --force-conflicts "${VALUES[@]}"
 
 ./scripts/report-deploy.sh --release "$RELEASE" --namespace "$NAMESPACE" \
   --environment "$ENVIRONMENT" --deployed-by ci-deploy.sh
