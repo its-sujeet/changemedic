@@ -1850,6 +1850,9 @@ function overview(detail) {
   grid.append(reproductionCard(detail));
   grid.append(remediationCard(detail));
   grid.append(integrityCard(detail));
+  // The AI agent is part of the incident story, not a hidden tab: show its
+  // permissions and decisions next to the pipeline on the overview.
+  grid.append(aiAgentCard(detail));
   return grid;
 }
 
