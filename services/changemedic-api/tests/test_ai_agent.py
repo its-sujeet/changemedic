@@ -103,3 +103,33 @@ def test_log_is_exposed_for_the_project(db, client, incident):
     r = client.get(f"/incidents/{incident}/ai-log")
     assert r.status_code == 200, r.text
     assert r.json()["actions"]
+
+
+def test_model_outage_falls_back_to_proven_evidence(db, incident):
+    from changemedic.ai_agent import decide, set_policy
+    from changemedic.config import Settings
+
+    class Broken:
+        model = "broken"
+
+        def complete(self, instruction, payload):
+            raise RuntimeError("bridge down")
+
+    set_policy(
+        db,
+        "payments-api-demo",
+        "dev@example.com",
+        enabled=True,
+        autonomy="suggest",
+        allowed_actions=["review", "remediate"],
+        max_risk="high",
+    )
+    out = decide(
+        incident,
+        settings=Settings(ai_enabled=True, ai_url="http://m.test/v1"),
+        provider=Broken(),
+        db=db,
+    )
+    assert out["model"] == "fallback-rules"
+    assert out["action"] in ("review", "remediate")
+    assert out["status"] == "proposed"

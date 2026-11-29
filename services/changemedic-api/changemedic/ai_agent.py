@@ -170,10 +170,21 @@ def decide(
         try:
             decision = parse_decision(active.complete(AGENT_INSTRUCTION, _decision_prompt(context_text, policy)))
         except Exception as exc:  # noqa: BLE001 - a model outage is a logged event
+            # The agent still has deterministic evidence from the capsule: if a
+            # fault class was proven, propose the policy-approved remediation;
+            # otherwise just review. Never silently do nothing on an outage.
+            action = "remediate" if incident.fault_class and not incident.verified else "review"
             decision = {
-                "action": "none", "reason": f"model error: {type(exc).__name__}: {exc}",
-                "risk": "low", "confidence": 0.0, "patch": "",
+                "action": action,
+                "reason": (
+                    f"model unavailable ({type(exc).__name__}); deterministic fallback on "
+                    f"fault_class={incident.fault_class or 'unknown'}"
+                ),
+                "risk": "low" if incident.fault_class else "medium",
+                "confidence": float(incident.confidence or 0.5),
+                "patch": "",
             }
+            model = "fallback-rules"
         status = "proposed"
         if decision["action"] == "none":
             status = "recorded"
@@ -208,6 +219,7 @@ def decide(
     return {
         "id": row.id,
         "status": status,
+        "model": model,
         "policy": policy,
         **decision,
         "created_at": row.created_at.isoformat() if row.created_at else "",
