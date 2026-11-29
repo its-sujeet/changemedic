@@ -984,6 +984,7 @@ const state = {
   // Kept out of the incident poll's signature so a chart tick does not force a
   // re-render of everything else.
   dash: { at: 0, project: null, cp: null, baselines: null, protect: null, error: null, loading: false },
+  aiAgent: { actions: [], policy: null },
   // Alerts and notifications are fetched on a slower cadence than incidents.
   alerts: { available: false, alerts: [], counts: { firing: 0, pending: 0 } },
   notifications: [],
@@ -2653,12 +2654,19 @@ async function loadDashboards(force) {
     state.dash.baselines = null;
     state.dash.protect = null;
   }
+  jobs.push(api("/ai-agent/actions?limit=10")
+    .then((d) => { state.aiAgent.actions = d.actions || []; })
+    .catch(() => { state.aiAgent.actions = []; }));
   if (state.project) {
     jobs.push(api("/dashboards/projects/" + encodeURIComponent(state.project))
       .then((d) => { state.dash.project = d; })
       .catch((err) => { state.dash.project = { available: false, detail: err.message, panels: [] }; }));
+    jobs.push(api("/projects/" + encodeURIComponent(state.project) + "/ai-policy")
+      .then((d) => { state.aiAgent.policy = d; })
+      .catch(() => { state.aiAgent.policy = null; }));
   } else {
     state.dash.project = null;
+    state.aiAgent.policy = null;
   }
   try {
     await Promise.all(jobs);
@@ -2807,6 +2815,7 @@ function dashboardsPage() {
   }
 
   grid.append(alertsCard(state.alerts));
+  grid.append(aiAgentCard());
   if (isAdmin()) {
     grid.append(dashSection(
       "ChangeMedic control plane",
@@ -2911,6 +2920,34 @@ function alertsCard(data) {
 
 // Baselines are observations, not incidents: a sustained deviation is shown
 // here and never calls the incident pipeline.
+// The AI agent is shown here so the developer sees permissions and decisions
+// without opening an incident. The full editor lives in the capsule tab.
+function aiAgentCard() {
+  const card = section("AI agent", chip("scoped to this project"));
+  const body = el("div", "card-body");
+  const policy = state.aiAgent.policy;
+  if (policy) {
+    body.append(el("div", "nmeta", "autonomy " + policy.autonomy + " · allowed " + (policy.allowed_actions || []).join(", ") + " · max risk " + policy.max_risk));
+  }
+  const actions = state.aiAgent.actions || [];
+  if (!actions.length) {
+    body.append(el("div", "note", "No AI decisions recorded yet. Open an incident → Capsule to run the agent and set permissions."));
+  } else {
+    for (const a of actions.slice(0, 6)) {
+      const row = el("div", "row");
+      const d = a.decision || {};
+      const link = el("a", null, a.incident_id.slice(0, 18));
+      link.href = "#/incidents/" + encodeURIComponent(a.incident_id);
+      row.append(link);
+      row.append(el("span", null, a.status + " · " + a.action + " · " + (d.risk || "")));
+      row.append(el("span", "muted", a.reason || ""));
+      body.append(row);
+    }
+  }
+  card.append(body);
+  return card;
+}
+
 function baselineCard(data) {
   const card = section("Baseline deviations", chip("observation only"));
   const body = el("div", "card-body");

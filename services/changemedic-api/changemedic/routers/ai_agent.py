@@ -73,6 +73,40 @@ def run_agent(
     return result
 
 
+@router.get("/ai-agent/actions")
+def list_actions(
+    limit: int = 20,
+    actor: auth.Actor = Depends(auth.get_actor),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Recent AI decisions across projects the viewer may see."""
+    allowed = auth.visible_project_ids(db, actor)
+    if not allowed:
+        return {"actions": []}
+    rows = db.scalars(
+        select(AiAction)
+        .where(AiAction.project_id.in_(allowed))
+        .order_by(AiAction.id.desc())
+        .limit(limit)
+    ).all()
+    return {
+        "actions": [
+            {
+                "id": row.id,
+                "incident_id": row.incident_id,
+                "project_id": row.project_id,
+                "action": row.action,
+                "status": row.status,
+                "decision": __import__("json").loads(row.decision or "{}"),
+                "reason": row.reason,
+                "model": row.model,
+                "created_at": row.created_at.isoformat() if row.created_at else "",
+            }
+            for row in rows
+        ]
+    }
+
+
 @router.get("/incidents/{incident_id}/ai-log")
 def read_log(
     incident_id: str,

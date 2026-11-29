@@ -133,3 +133,25 @@ def test_model_outage_falls_back_to_proven_evidence(db, incident):
     assert out["model"] == "fallback-rules"
     assert out["action"] in ("review", "remediate")
     assert out["status"] == "proposed"
+
+
+def test_recent_actions_endpoint_is_scoped(client, db, incident):
+    from changemedic.ai_agent import decide, set_policy
+
+    set_policy(
+        db,
+        "payments-api-demo",
+        "dev@example.com",
+        enabled=True,
+        autonomy="suggest",
+        allowed_actions=["review"],
+    )
+    decide(
+        incident,
+        settings=Settings(ai_enabled=True, ai_url="http://m.test/v1"),
+        provider=Provider({"action": "review", "reason": "explain", "risk": "low", "confidence": 0.5}),
+        db=db,
+    )
+    r = client.get("/ai-agent/actions")
+    assert r.status_code == 200, r.text
+    assert any(a["incident_id"] == incident for a in r.json()["actions"])
