@@ -22,12 +22,24 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import alerts as alert_module
-from .. import auth, baseline, dashboards, notifications, protect
+from .. import auth, baseline, dashboards, logs, notifications, protect
 from ..config import get_settings
 from ..db import get_db
 from ..models import Project
 
 router = APIRouter(prefix="/dashboards", tags=["dashboards"])
+
+
+@router.get("/projects/{slug}/logs")
+def project_logs(
+    slug: str,
+    limit: int = Query(30, ge=1, le=200),
+    actor: auth.Actor = Depends(auth.get_actor),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Recent Loki lines for the workload, scoped by project membership."""
+    project = auth.assert_project(db, actor, slug)
+    return logs.recent(project.namespace, project.service, get_settings(), limit=limit)
 
 
 @router.get("/alerts")

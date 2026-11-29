@@ -1853,6 +1853,7 @@ function overview(detail) {
   // The AI agent is part of the incident story, not a hidden tab: show its
   // permissions and decisions next to the pipeline on the overview.
   grid.append(aiAgentCard(detail));
+  if (detail.project_id) grid.append(logCard(detail.project_id));
   return grid;
 }
 
@@ -2051,19 +2052,37 @@ async function aiReviewCard(detail) {
   return card;
 }
 
-async function aiAgentCard(detail) {
+function aiAgentCard(detail) {
   const card = section("AI agent · permissions & log", chip("project scoped"));
   const body = el("div", "card-body");
   card.append(body);
-  const projectId = detail.project_id || (currentProject() || {}).id;
-  if (!projectId) { body.append(el("div", "muted", "No project for this incident.")); return card; }
+  const projectId = (detail && detail.project_id) || (currentProject() || {}).id;
+  const incidentId = detail && detail.id;
+  if (!projectId) { body.append(el("div", "muted", "No project selected.")); return card; }
+
+  const runAgent = async () => {
+    let id = incidentId;
+    if (!id) {
+      const list = await api("/incidents?limit=1");
+      id = (list || [])[0] && list[0].id;
+    }
+    if (!id) { toast("no incident to act on yet", "warn"); return; }
+    const out = await api("/incidents/" + encodeURIComponent(id) + "/ai-agent/run", { method: "POST" });
+    toast("agent " + out.status + " · " + out.action, "ok");
+    await render();
+  };
 
   const render = async () => {
     clear(body);
     let policy = { enabled: false, autonomy: "suggest", allowed_actions: ["review", "patch"], max_risk: "medium" };
     let log = { actions: [] };
     try { policy = await api("/projects/" + encodeURIComponent(projectId) + "/ai-policy"); } catch (_) {}
-    try { log = await api("/incidents/" + encodeURIComponent(detail.id) + "/ai-log"); } catch (_) {}
+    try {
+      log = incidentId
+        ? await api("/incidents/" + encodeURIComponent(incidentId) + "/ai-log")
+        : await api("/ai-agent/actions?limit=8");
+    } catch (_) {}
+    const actions = log.actions || [];
 
     const form = el("div", "kv");
     const auto = el("select");
@@ -2080,6 +2099,7 @@ async function aiAgentCard(detail) {
       const box = el("input"); box.type = "checkbox"; box.checked = (policy.allowed_actions || []).includes(a);
       allowed[a] = box; label.append(box, document.createTextNode(" " + a)); form.append(label);
     }
+    form.append(el("div", "kv-row"));
     const row1 = el("div", "kv-row"); row1.append(el("span", "k", "autonomy"), auto); form.append(row1);
     const row2 = el("div", "kv-row"); row2.append(el("span", "k", "max risk"), maxRisk); form.append(row2);
     body.append(form);
@@ -2100,29 +2120,50 @@ async function aiAgentCard(detail) {
         toast("AI agent permissions saved", "ok"); await render();
       } catch (err) { toast(err.message, "bad"); }
     });
-    const run = el("button", "btn btn-ghost", "Run agent on this incident");
+    const run = el("button", "btn btn-ghost", incidentId ? "Run agent on this incident" : "Run agent on latest incident");
     run.type = "button";
-    run.addEventListener("click", async () => {
-      try {
-        const out = await api("/incidents/" + encodeURIComponent(detail.id) + "/ai-agent/run", { method: "POST" });
-        toast("agent " + out.status + " · " + out.action, "ok"); await render();
-      } catch (err) { toast(err.message, "bad"); }
-    });
+    run.addEventListener("click", () => runAgent().catch((err) => toast(err.message, "bad")));
     const bar = el("div", "demo-actions"); bar.append(save, run); body.append(bar);
 
     body.append(el("div", "card-note", "Every decision is logged. Auto applies only the tested remediation path; patch output stays a proposal."));
     const logBox = el("div");
-    if (!log.actions.length) logBox.append(el("div", "muted", "No agent runs yet."));
-    else for (const a of log.actions) {
-      const r = el("div", "row");
+    if (!actions.length) logBox.append(el("div", "muted", "No AI decisions yet — press Run agent."));
+    else for (const a of actions) {
+      const row = el("div", "row");
       const d = a.decision || {};
-      r.append(el("span", null, a.status + " · " + a.action + " · " + (d.risk || "") + " · " + ago(a.created_at)));
-      r.append(el("span", "muted", a.reason || ""));
-      logBox.append(r);
+      const link = el("a", null, (a.incident_id || "").slice(0, 18) || "incident");
+      link.href = "#/incidents/" + encodeURIComponent(a.incident_id || "");
+      row.append(link);
+      row.append(el("span", null, a.status + " · " + a.action + " · " + (d.risk || "")));
+      row.append(el("span", "muted", a.reason || ""));
+      logBox.append(row);
     }
     body.append(logBox);
   };
-  await render();
+  render();
+  return card;
+}
+
+function logCard(projectId) {
+  const card = section("Loki logs", chip("last 30 minutes"));
+  const body = el("div", "card-body tight logs");
+  card.append(body);
+  const fill = async () => {
+    clear(body);
+    let out = { available: false, lines: [], detail: "Loki unavailable" };
+    try { out = await api("/dashboards/projects/" + encodeURIComponent(projectId) + "/logs?limit=20"); } catch (_) {}
+    if (!out.available || !out.lines.length) {
+      body.append(el("div", "muted", out.detail || "no log lines in this window"));
+      return;
+    }
+    for (const line of out.lines) {
+      const row = el("div", "row");
+      row.append(el("span", "nmeta", ago(line.at)));
+      row.append(el("span", null, line.line));
+      body.append(row);
+    }
+  };
+  fill();
   return card;
 }
 
@@ -2819,6 +2860,7 @@ function dashboardsPage() {
 
   grid.append(alertsCard(state.alerts));
   grid.append(aiAgentCard());
+  if (project) grid.append(logCard(project.id));
   if (isAdmin()) {
     grid.append(dashSection(
       "ChangeMedic control plane",
