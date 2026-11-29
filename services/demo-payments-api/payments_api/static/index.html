@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checkout demo · managed by ChangeMedic</title>
+<style>
+  :root { --bg:#080c12; --panel:#0e1621; --line:#1e2c3c; --accent:#6ea8fe; --fg:#e8eff7; --dim:#93a6b9; --faint:#63788d; --ok:#45d483; --bad:#ff6b6b; --warn:#f5b83d; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  header { display:flex; align-items:center; gap:12px; padding:12px 20px; border-bottom:1px solid var(--line); background:var(--panel); }
+  header .brand { font-weight:700; }
+  header .tag { color:var(--faint); font-size:12px; }
+  header .right { margin-left:auto; }
+  .chip { display:inline-block; padding:3px 9px; border:1px solid var(--line); border-radius:20px; color:var(--dim); font-size:11.5px; }
+  .chip.ok { color:var(--ok); border-color:rgba(69,212,131,.35); }
+  .chip.bad { color:var(--bad); border-color:rgba(255,107,107,.4); }
+  main { max-width:1080px; margin:0 auto; padding:22px 20px 60px; }
+  .hero { background:linear-gradient(135deg,#101a26,#0c1420); border:1px solid var(--line); border-radius:12px; padding:22px; margin-bottom:16px; }
+  .hero h1 { margin:0 0 6px; font-size:24px; }
+  .hero p { margin:0; color:var(--dim); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:12px; margin-bottom:16px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:15px; }
+  .card h2 { margin:0 0 10px; font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--dim); }
+  .big { font-size:28px; font-weight:700; font-family:ui-monospace,monospace; }
+  button { font:inherit; background:var(--accent); color:#07101e; border:0; border-radius:8px; padding:9px 14px; cursor:pointer; font-weight:700; margin:3px 5px 3px 0; }
+  button.ghost { background:none; color:var(--fg); border:1px solid var(--line); font-weight:400; }
+  button:hover { filter:brightness(1.1); }
+  table { width:100%; border-collapse:collapse; font-size:12.5px; }
+  th { text-align:left; color:var(--dim); font-size:10.5px; text-transform:uppercase; letter-spacing:.06em; padding:6px 8px; border-bottom:1px solid var(--line); }
+  td { padding:6px 8px; border-bottom:1px solid rgba(255,255,255,.03); }
+  .s200 { color:var(--ok); } .s500 { color:var(--bad); }
+  .note { color:var(--faint); font-size:12px; }
+  .bar { height:6px; background:#0a1018; border-radius:3px; overflow:hidden; margin-top:8px; }
+  .bar > i { display:block; height:100%; background:var(--ok); }
+  #toast { position:fixed; right:16px; bottom:16px; background:var(--panel); border-left:3px solid var(--bad); padding:10px 14px; border-radius:6px; display:none; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Checkout demo</div>
+  <span class="tag">the workload ChangeMedic investigates</span>
+  <div class="right"><span class="chip" id="version">version —</span></div>
+</header>
+<main>
+  <div class="hero">
+    <h1>Payments / checkout demo</h1>
+    <p>This is the application under management. Generate traffic here and watch ChangeMedic detect, investigate and recover it.</p>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Live traffic</h2>
+      <button id="single">Send one charge (5000)</button>
+      <button id="burst">Send 20 charges</button>
+      <button id="reset" class="ghost">Reset log</button>
+      <div class="note">A healthy release returns 200. The regression release makes the same request return 500 because the fee is inflated 100×.</div>
+    </div>
+    <div class="card">
+      <h2>Responses</h2>
+      <div class="big"><span id="ok" class="s200">0</span> / <span id="bad" class="s500">0</span></div>
+      <div class="note">200 / 500 from this page</div>
+      <div class="bar"><i id="okbar" style="width:0%"></i></div>
+    </div>
+    <div class="card">
+      <h2>Workload health</h2>
+      <div id="health" class="note">checking…</div>
+      <div class="note" style="margin-top:8px">Watch <b>version</b> change when ChangeMedic rolls back.</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Request log</h2>
+    <table><thead><tr><th>#</th><th>Request</th><th>Status</th><th>Latency</th><th>Response</th></tr></thead><tbody id="log"></tbody></table>
+  </div>
+</main>
+<div id="toast"></div>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let rows = [], ok = 0, bad = 0;
+
+function toast(msg){ const t=$("#toast"); t.textContent=msg; t.style.display="block"; setTimeout(()=>t.style.display="none",3500); }
+function render(){
+  const tb=$("#log"); tb.textContent="";
+  rows.slice(-25).reverse().forEach((r,i)=>{
+    const tr=document.createElement("tr");
+    tr.innerHTML=`<td>${rows.length-i}</td><td>${esc(r.req)}</td><td class="s${r.status}">${r.status}</td><td>${r.ms} ms</td><td>${esc(r.body)}</td>`;
+    tb.append(tr);
+  });
+  $("#ok").textContent=ok; $("#bad").textContent=bad;
+  const total=ok+bad; $("#okbar").style.width=(total?Math.round(100*ok/total):0)+"%";
+}
+async function health(){
+  try {
+    const h=await (await fetch("/healthz")).json();
+    $("#version").textContent="version "+h.version;
+    $("#version").className="chip "+(h.version==="1.0.0"?"ok":"bad");
+    $("#health").innerHTML=`status <b>${esc(h.status)}</b> · uptime ${h.uptime_s}s · APP_VERSION=<b>${esc(h.version)}</b>`;
+  } catch(e){ $("#health").textContent="health check failed: "+e.message; }
+}
+async function charge(){
+  const t0=performance.now();
+  const r=await fetch("/charge",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({amount:5000})});
+  const raw=await r.text(); let body=raw;
+  try { const j=JSON.parse(raw); body=j.detail?`500 ${j.detail}`:`total ${j.total} ${j.currency} (fee ${j.fee})`; } catch(_) {}
+  rows.push({req:"POST /charge {amount:5000}",status:r.status,ms:Math.round(performance.now()-t0),body});
+  if(r.status===200) ok++; else bad++;
+  render();
+}
+$("#single").addEventListener("click",()=>charge().catch(e=>toast(e.message)));
+$("#burst").addEventListener("click",async()=>{
+  toast("sending 20 charges…");
+  for(let i=0;i<20;i++) await charge();
+  await health();
+});
+$("#reset").addEventListener("click",()=>{ rows=[]; ok=0; bad=0; render(); });
+health(); setInterval(health,5000);
+</script>
+</body>
+</html>

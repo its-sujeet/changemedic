@@ -115,11 +115,12 @@ PY
 
   log "prepare: ingress hosts and certificates"
   sed "s/GRAFANA_HOST_PLACEHOLDER/grafana-$HOST/g" deploy/production/grafana-ingress.yaml | kubectl apply -f - >/dev/null
+  sed "s/DEMO_HOST_PLACEHOLDER/demo-$HOST/g" deploy/production/demo-ingress.yaml | kubectl apply -f - >/dev/null
   helm upgrade changemedic deploy/charts/changemedic -n changemedic \
     -f deploy/production/values.yaml \
     --set ingress.host="$HOST" --set externalUrl="https://$HOST" \
     --wait=false >/dev/null
-  for pair in "changemedic changemedic-tls" "monitoring changemedic-grafana-tls"; do
+  for pair in "changemedic changemedic-tls" "monitoring changemedic-grafana-tls" "demo changemedic-demo-tls"; do
     set -- $pair; ns=$1; cert=$2
     for i in $(seq 1 60); do
       ready="$(kubectl -n "$ns" get certificate "$cert" \
@@ -130,7 +131,9 @@ PY
     [[ "$ready" == "True" ]] || die "certificate $cert did not become Ready"
   done
   curl -fsS "https://$HOST/healthz" >/dev/null || die "console health check failed"
+  curl -fsS "https://demo-$HOST/" >/dev/null || die "demo app check failed"
   note "console https://$HOST"
+  note "demo app https://demo-$HOST/"
 }
 
 fault() {
@@ -272,6 +275,7 @@ client_portal() {
   note "email:    showcase-client@example.com"
   note "password: showcase-123"
   note "project:  $project (the scope-check button must show HTTP 403)"
+  note "demo app: https://demo-$HOST/ (generate live traffic here)"
 }
 
 cleanup() {

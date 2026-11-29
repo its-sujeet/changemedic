@@ -204,7 +204,9 @@ demo script (`TEACHER_GUIDE.md`), a 25-minute live showcase runbook
 (`LIVE_DEMO_PLAN.md` and `LIVE_FAULT_DEMO.md`), real console screenshots, and `scripts/demo-showcase.sh` to run the fault demo. A separate developer
 portal is served at `/client`: it shows the signed-in client's managed project
 wiring, live panels, alerts, notifications and incidents handled by ChangeMedic,
-plus a visible 403 scope check for the admin control plane.
+plus a visible 403 scope check for the admin control plane. The monitored demo
+application itself serves a frontend at `/` (exposed as `https://demo-<host>/`)
+with live 200/500 charge counters for traffic generation.
 
 ### Demo controls (admin, opt-in)
 

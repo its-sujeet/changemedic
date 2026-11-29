@@ -128,6 +128,8 @@ helm upgrade --install payments-api deploy/charts/payments-api -n demo \
 helm upgrade --install checkout-api deploy/charts/payments-api -n demo \
   --set nameOverride=checkout-api --set image.repository=ghcr.io/its-sujeet/changemedic-payments-api \
   --set image.tag=1.0.0 --set image.pullPolicy=Never --wait --timeout 4m >/dev/null
+# Expose the demo application frontend served by checkout-api at `/`.
+sed "s/DEMO_HOST_PLACEHOLDER/demo-$HOST/g" deploy/production/demo-ingress.yaml | kubectl apply -f - >/dev/null
 
 echo "==> observability stack"
 helm repo add prometheus-community https://prometheus-community.github.io/helm-charts >/dev/null 2>&1 || true
@@ -168,9 +170,11 @@ helm upgrade changemedic deploy/charts/changemedic -n changemedic \
   --set ai.fallbackModels=beam-free,big-pickle --set ai.maxInputChars=6000 \
   --wait=false >/dev/null 2>&1
 kubectl -n changemedic rollout status deploy/changemedic --timeout=300s
-for cert in changemedic-tls changemedic-grafana-tls; do
+for cert in changemedic-tls changemedic-grafana-tls changemedic-demo-tls; do
   for i in $(seq 1 60); do
-    ns=changemedic; [[ "$cert" == *grafana* ]] && ns=monitoring
+    ns=changemedic
+    [[ "$cert" == *grafana* ]] && ns=monitoring
+    [[ "$cert" == *demo* ]] && ns=demo
     ready="$(kubectl -n "$ns" get certificate "$cert" \
       -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null || true)"
     [[ "$ready" == "True" ]] && break
@@ -181,10 +185,12 @@ done
 echo "==> smoke test"
 curl -fsS "https://$HOST/healthz" >/dev/null
 curl -fsS "https://grafana-$HOST/api/health" -u admin:changemedic-grafana >/dev/null
+curl -fsS "https://demo-$HOST/" >/dev/null
 kubectl -n observability get pods --no-headers | grep -vE 'Running|Completed' && exit 1 || true
 echo
 ADMIN_PASSWORD="$(grep 'admin password:' /tmp/cm-install.log | sed 's/.*admin password: *//')"
 echo "    ChangeMedic: https://$HOST"
 echo "    login:       admin@changemedic.local / ${ADMIN_PASSWORD:-<see /tmp/cm-install.log>}"
 echo "    Grafana:     https://grafana-$HOST (admin / changemedic-grafana)"
+echo "    Demo app:    https://demo-$HOST/"
 echo "    instance:    $INSTANCE ($IP)"

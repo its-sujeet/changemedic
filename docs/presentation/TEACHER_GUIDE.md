@@ -28,7 +28,7 @@ reviewer** and to answer questions from the code and the live run.
    paths, algorithms, queries and configs for questions.
 2. Keep the live URL open: `https://43-205-107-5.nip.io`
    (admin `admin@changemedic.local` / `25naI2SsjAhQlAq6PRToPbua`).
-4. Demo during slide 7 — the screenshots are only backup if the network fails.
+4. Demo during slide 7 — first show the **demo app frontend** at `https://demo-<host>/`, click *Send 20 charges*, then show ChangeMedic detecting the failures. Screenshots are backup if the network fails.
 5. Slide 9 states honest limits; slide 10 closes on the live result and Q&A. Teachers reward a
    precise account of what is and is not implemented.
 
@@ -36,6 +36,7 @@ reviewer** and to answer questions from the code and the live run.
 
 | Time | Action | What to say |
 |---|---|---|
+| 0:00 | Open demo app frontend | "This is the application under management. Watch real 200/500 responses." |
 | 0:00 | Open console, sign in | "One static file, no CDN or build step. Auth is on; this is an admin session." |
 | 0:40 | Press `d` or click **dashboards** | "A developer sees only their project's ten panels. I am admin, so I also see ChangeMedic's own control plane, baselines, Protect state and active alerts." |
 | 2:00 | Click the bell | "Alerts come from Prometheus, notifications are derived from the incident timeline, so they cannot disagree. Both are filtered by project membership server-side." |

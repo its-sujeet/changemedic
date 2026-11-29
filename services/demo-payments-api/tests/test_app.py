@@ -74,3 +74,10 @@ def test_metrics_expose_request_series(client):
     body = client.get("/metrics").text
     assert 'http_requests_total{method="GET",path="/healthz",status="200"}' in body
     assert "http_request_duration_seconds_bucket" in body
+
+
+def test_demo_frontend_is_served(client):
+    r = client.get("/")
+    assert r.status_code == 200
+    assert "Checkout demo" in r.text
+    assert "/charge" in r.text

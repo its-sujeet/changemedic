@@ -18,8 +18,10 @@ import logging
 import os
 import time
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import FileResponse
 from prometheus_client import (
     CONTENT_TYPE_LATEST,
     CollectorRegistry,
@@ -103,6 +105,12 @@ async def access_log(request: Request, call_next):
 def metrics() -> Response:
     """Prometheus exposition. Scraped by the cluster, never by ChangeMedic."""
     return Response(generate_latest(REGISTRY), media_type=CONTENT_TYPE_LATEST)
+
+
+@app.get("/", include_in_schema=False)
+def frontend() -> FileResponse:
+    """The demo application UI: real traffic, real 200/500 responses."""
+    return FileResponse(Path(__file__).parent / "static" / "index.html", media_type="text/html")
 
 
 @app.get("/healthz")

@@ -1,0 +1,26 @@
+# The checkout demo frontend is served by the checkout-api workload itself.
+# This Ingress exposes that workload's `/` page to the audience.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: checkout-demo
+  namespace: demo
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - DEMO_HOST_PLACEHOLDER
+      secretName: changemedic-demo-tls
+  rules:
+    - host: DEMO_HOST_PLACEHOLDER
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: checkout-api
+                port:
+                  number: 80

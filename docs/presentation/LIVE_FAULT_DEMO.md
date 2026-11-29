@@ -67,6 +67,12 @@ kubectl -n demo get deploy checkout-api \
 
 ## Step 3 — generate traffic (1 minute)
 
+Prefer generating traffic from the **demo application frontend** at
+`https://demo-$HOST/`: click *Send one charge* or *Send 20 charges* and point at
+the 200/500 counters. The curl loop below is the scripted fallback.
+
+
+
 **Say:** "Pods are Ready. Nothing in `kubectl get pods` is red. We need real
 traffic to expose the defect."
 
