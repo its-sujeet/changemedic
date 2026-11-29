@@ -175,7 +175,9 @@ def decide(
                 "risk": "low", "confidence": 0.0, "patch": "",
             }
         status = "proposed"
-        if decision["action"] not in policy["allowed_actions"]:
+        if decision["action"] == "none":
+            status = "recorded"
+        elif decision["action"] not in policy["allowed_actions"]:
             decision["reason"] += "; action not permitted by project policy"
             status = "blocked"
         elif RISK_ORDER[decision["risk"]] > RISK_ORDER[policy["max_risk"]]:
