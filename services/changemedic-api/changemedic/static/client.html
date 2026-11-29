@@ -35,6 +35,8 @@
   .row { display:flex; gap:8px; padding:4px 0; border-bottom:1px solid rgba(255,255,255,.03); font-size:12px; }
   .row .muted { margin-left:auto; color:var(--faint); font-size:11px; }
   .note { color:var(--faint); font-size:12px; }
+  a { color:var(--accent); text-decoration:none; }
+  a:hover { text-decoration:underline; }
   #scope { margin-top:10px; }
   #scopeResult { margin-top:8px; font-family:ui-monospace,monospace; font-size:12px; color:var(--warn); }
   .toast { position:fixed; right:16px; bottom:16px; background:var(--panel); border-left:3px solid var(--bad); padding:10px 14px; border-radius:6px; }
@@ -58,6 +60,8 @@
   </div>
   <div id="app" hidden>
     <div class="card"><h2>Your project · live metrics</h2><div class="body"><div class="grid" id="panels"></div></div></div>
+    <div class="card"><h2>Managed project · wiring</h2><div class="body" id="wiring"></div></div>
+    <div class="card"><h2>Incidents handled by ChangeMedic</h2><div class="body" id="incidents"></div></div>
     <div class="card"><h2>Active alerts (your project only)</h2><div class="body" id="alerts"></div></div>
     <div class="card"><h2>Recent notifications</h2><div class="body" id="notes"></div></div>
     <div class="card"><h2>Scope check</h2><div class="body">
@@ -99,10 +103,12 @@ async function load(){
   const project=projects[0];
   $("#head").hidden=false; $("#app").hidden=false; $("#login").hidden=true;
   $("#projectTag").textContent=`${project.service} @ ${project.namespace} · ${project.environment}`;
-  const [dash, alerts, notes]=await Promise.allSettled([
+  const [dash, alerts, notes, wiring, incidents]=await Promise.allSettled([
     api("/dashboards/projects/"+encodeURIComponent(project.id)),
     api("/dashboards/alerts"),
     api("/dashboards/notifications?limit=12"),
+    api("/projects/"+encodeURIComponent(project.id)+"/check"),
+    api("/incidents?project="+encodeURIComponent(project.id)+"&limit=10"),
   ]);
   const grid=$("#panels"); grid.textContent="";
   if(dash.status==="fulfilled"){
@@ -122,6 +128,28 @@ async function load(){
   const items=notes.status==="fulfilled"?(notes.value.notifications||[]):[];
   if(!items.length){ const d=document.createElement("div"); d.className="note"; d.textContent="nothing yet"; nt.append(d); }
   else for(const n of items){ const row=document.createElement("div"); row.className="row"; row.innerHTML=`<span>${esc(n.title)}</span><span class="muted">${esc(n.kind)} · ${esc(ago(n.at))}</span>`; nt.append(row); }
+
+  // Wiring proves ChangeMedic really manages this demo project: probe,
+  // regression suite, policies and namespace guardrails are all configured.
+  const wr=$("#wiring"); wr.textContent="";
+  const checks=wiring.status==="fulfilled"?(wiring.value.checks||[]):[];
+  if(!checks.length){ const d=document.createElement("div"); d.className="note"; d.textContent="wiring check unavailable"; wr.append(d); }
+  else for(const c of checks){
+    const row=document.createElement("div"); row.className="row";
+    row.innerHTML=`<span>${c.ok?"●":"○"} ${esc(c.name)}</span><span class="muted">${esc(c.detail||"")}</span>`;
+    wr.append(row);
+  }
+
+  // The managed incidents are the story a developer actually cares about.
+  const inc=$("#incidents"); inc.textContent="";
+  const managed=incidents.status==="fulfilled"?incidents.value:[];
+  if(!managed.length){ const d=document.createElement("div"); d.className="note"; d.textContent="no incidents for this project yet"; inc.append(d); }
+  else for(const i of managed){
+    const row=document.createElement("div"); row.className="row";
+    const links=`<a href="/incidents/${encodeURIComponent(i.id)}/report" target="_blank">report</a> · <a href="/incidents/${encodeURIComponent(i.id)}/capsule.tar.gz" target="_blank">capsule</a>`;
+    row.innerHTML=`<span>${esc(i.title)}</span><span class="muted">${esc(i.status)}${i.verified?" · verified":""}${i.fault_class?" · "+esc(i.fault_class):""} · ${esc(ago(i.created_at))} · ${links}</span>`;
+    inc.append(row);
+  }
 }
 $("#loginForm").addEventListener("submit", async (e)=>{
   e.preventDefault();

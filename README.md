@@ -202,7 +202,9 @@ mapping: `docs/synopsis-coverage.md`. For a teacher or reviewer, see
 `docs/presentation/`: a 10-slide deck with speaker notes, a minute-by-minute
 demo script (`TEACHER_GUIDE.md`), a 25-minute live showcase runbook
 (`LIVE_DEMO_PLAN.md` and `LIVE_FAULT_DEMO.md`), real console screenshots, and `scripts/demo-showcase.sh` to run the fault demo. A separate developer
-portal is served at `/client` and scoped to the signed-in client.
+portal is served at `/client`: it shows the signed-in client's managed project
+wiring, live panels, alerts, notifications and incidents handled by ChangeMedic,
+plus a visible 403 scope check for the admin control plane.
 
 ### Demo controls (admin, opt-in)
 

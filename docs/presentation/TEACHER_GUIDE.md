@@ -120,7 +120,11 @@ speaker note or open the corresponding document.
 The same flow can be executed with `./scripts/demo-showcase.sh --all` (or
 `--prepare` / `--fault` / `--cleanup`). Run `./scripts/demo-showcase.sh --client`
 to create a project-scoped account and open the developer portal at `/client`;
-its *scope check* button must return HTTP 403 for the control plane.
+its *scope check* button must return HTTP 403 for the control plane. The
+portal also shows the **managed project wiring** (probe, policy, ledger,
+credentials) and the project's **incidents handled by ChangeMedic**, with links
+to each report and capsule — that is the client-side proof that the demo
+workload is really being managed here.
 
 ## Rebuilding the deck
 

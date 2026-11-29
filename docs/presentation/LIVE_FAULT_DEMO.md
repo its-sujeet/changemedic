@@ -200,3 +200,16 @@ for p in 8086 8083 9090 3000; do
   [ -n "$pid" ] && kill "$pid" 2>/dev/null
 done
 ```
+
+## Developer portal proof (client side)
+
+After the incident is created, sign in at `https://$HOST/client` with the
+account created by `./scripts/demo-showcase.sh --client`. Show:
+
+- **Managed project · wiring** — probe, policy, ledger and credential checks.
+- **Incidents handled by ChangeMedic** — the live incident with status,
+  fault class, verification flag and links to its report and capsule.
+- **Scope check** — click the button; it must return
+  `HTTP 403 admin role required`.
+
+This is the client-side view of the same demo project the admin side manages.
