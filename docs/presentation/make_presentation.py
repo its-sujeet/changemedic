@@ -400,7 +400,7 @@ table(
     ], widths=[0.22, 0.78], h=4.6,
 )
 text(prs.slides[-1], 0.8, 6.25, 11.8, 0.5,
-     "Console https://43-205-107-5.nip.io · Grafana https://grafana-43-205-107-5.nip.io · admin@changemedic.local / 25naI2SsjAhQlAq6PRToPbua",
+     "Console https://43-205-107-5.nip.io · Grafana https://grafana-43-205-107-5.nip.io · admin@changemedic.local / $(kubectl -n changemedic get secret changemedic-auth -o jsonpath='{.data.admin-password}' | base64 -d)",
      11, DIM)
 
 prs.save(PPTX)

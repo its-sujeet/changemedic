@@ -27,7 +27,7 @@ reviewer** and to answer questions from the code and the live run.
 3. The ten slides are the story. The **speaker notes** hold the exact code
    paths, algorithms, queries and configs for questions.
 2. Keep the live URL open: `https://43-205-107-5.nip.io`
-   (admin `admin@changemedic.local` / `25naI2SsjAhQlAq6PRToPbua`).
+   (admin `admin@changemedic.local` / `$(kubectl -n changemedic get secret changemedic-auth -o jsonpath='{.data.admin-password}' | base64 -d)`).
 4. Demo during slide 7 — first show the **demo app frontend** at `https://demo-<host>/`, click *Send 20 charges*, then show ChangeMedic detecting the failures. Screenshots are backup if the network fails.
 5. Slide 9 states honest limits; slide 10 closes on the live result and Q&A. Teachers reward a
    precise account of what is and is not implemented.
