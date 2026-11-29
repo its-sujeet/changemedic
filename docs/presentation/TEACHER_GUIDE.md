@@ -118,7 +118,9 @@ If a teacher asks for implementation detail, do not add slides — quote the
 speaker note or open the corresponding document.
 
 The same flow can be executed with `./scripts/demo-showcase.sh --all` (or
-`--prepare` / `--fault` / `--cleanup`).
+`--prepare` / `--fault` / `--cleanup`). Run `./scripts/demo-showcase.sh --client`
+to create a project-scoped account and open the developer portal at `/client`;
+its *scope check* button must return HTTP 403 for the control plane.
 
 ## Rebuilding the deck
 

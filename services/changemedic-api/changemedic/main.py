@@ -104,6 +104,11 @@ def create_app() -> FastAPI:
         """
         return FileResponse(Path(__file__).parent / "static" / "index.html", media_type="text/html")
 
+    @app.get("/client", include_in_schema=False)
+    def client_portal() -> FileResponse:
+        """A minimal developer-facing page: only the viewer's own project."""
+        return FileResponse(Path(__file__).parent / "static" / "client.html", media_type="text/html")
+
     @app.get("/api", include_in_schema=False)
     def root() -> dict:
         return {

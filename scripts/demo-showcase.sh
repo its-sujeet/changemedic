@@ -4,6 +4,7 @@
 #   ./scripts/demo-showcase.sh --all       # prepare the node, then create+resolve a fault
 #   ./scripts/demo-showcase.sh --prepare   # only start/repoint TLS if the IP changed
 #   ./scripts/demo-showcase.sh --fault     # assume the stack is ready; run the fault chain
+#   ./scripts/demo-showcase.sh --client   # create a client account and print the portal URL
 #   ./scripts/demo-showcase.sh --cleanup   # stop the instance and kill port-forwards
 #
 # Env overrides: INSTANCE, REGION, KEY_PATH, SG, SUBNET, HOST (if TLS was already fixed).
@@ -22,6 +23,7 @@ PF_PIDS=""
 
 DO_PREPARE=0
 DO_FAULT=0
+DO_CLIENT=0
 DO_CLEANUP=0
 if [[ $# -eq 0 ]]; then DO_PREPARE=1; DO_FAULT=1; fi
 while [[ $# -gt 0 ]]; do
@@ -29,6 +31,7 @@ while [[ $# -gt 0 ]]; do
     --all|--prepare+fault) DO_PREPARE=1; DO_FAULT=1; shift ;;
     --prepare) DO_PREPARE=1; shift ;;
     --fault) DO_FAULT=1; shift ;;
+    --client) DO_CLIENT=1; shift ;;
     --cleanup) DO_CLEANUP=1; shift ;;
     -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 1 ;;
@@ -241,6 +244,36 @@ for s in d.get("stages") or []:
 PY
 }
 
+client_portal() {
+  discover
+  BASE="https://$HOST"
+  local admin_body login csrf project invite token signup
+  ADMIN_PASSWORD="$(kubectl -n changemedic get secret changemedic-auth \
+    -o jsonpath='{.data.admin-password}' | base64 -d)"
+  admin_body="$(python3 -c 'import json,sys;print(json.dumps({"email":"admin@changemedic.local","password":sys.argv[1]}))' "$ADMIN_PASSWORD")"
+  login="$(curl -s -c "$JAR" -X POST "$BASE/auth/login" -H 'content-type: application/json' --data-binary "$admin_body")"
+  csrf="$(python3 -c 'import json,sys;print(json.load(sys.stdin)["csrf_token"])' <<< "$login")"
+  project="$(curl -s -b "$JAR" "$BASE/projects" | \
+    python3 -c 'import json,sys;d=json.load(sys.stdin);print(d[0]["id"] if d else "")')"
+  [[ -n "$project" ]] || die "no project exists; run --prepare or --fault first"
+  invite="$(curl -s -b "$JAR" -X POST "$BASE/auth/invites" \
+    -H 'content-type: application/json' -H "X-CSRF-Token: $csrf" \
+    --data-binary "$(python3 -c 'import json,sys;print(json.dumps({"email":"showcase-client@example.com","role":"client","project_ids":[sys.argv[1]]}))' "$project")")"
+  token="$(python3 -c 'import json,sys;print(json.load(sys.stdin).get("token",""))' <<< "$invite")"
+  if [[ -n "$token" ]]; then
+    signup="$(curl -s -X POST "$BASE/auth/signup" -H 'content-type: application/json' \
+      --data-binary "$(python3 -c 'import json,sys;print(json.dumps({"token":sys.argv[1],"email":"showcase-client@example.com","password":"showcase-123"}))' "$token")")" || true
+    note "client account created for $project"
+  else
+    note "client account may already exist"
+  fi
+  log "developer portal"
+  note "URL:      $BASE/client"
+  note "email:    showcase-client@example.com"
+  note "password: showcase-123"
+  note "project:  $project (the scope-check button must show HTTP 403)"
+}
+
 cleanup() {
   for pid in $PF_PIDS; do kill "$pid" 2>/dev/null || true; done
   pids="$(ss -ltnp 2>/dev/null | grep -E ':(8086|8083|9090|3000) ' | sed -n 's/.*pid=\([0-9]*\).*/\1/p' | sort -u)"
@@ -253,6 +286,7 @@ trap 'for pid in $PF_PIDS; do kill "$pid" 2>/dev/null || true; done' EXIT
 
 [[ "$DO_PREPARE" -eq 1 ]] && prepare
 [[ "$DO_FAULT" -eq 1 ]] && fault
+[[ "$DO_CLIENT" -eq 1 ]] && client_portal
 [[ "$DO_CLEANUP" -eq 1 ]] && cleanup
 
 log "done"

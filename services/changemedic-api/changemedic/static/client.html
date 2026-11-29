@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChangeMedic · Developer Portal</title>
+<style>
+  :root { --bg:#080c12; --panel:#0e1621; --line:#1e2c3c; --accent:#6ea8fe; --fg:#e8eff7; --dim:#93a6b9; --faint:#63788d; --ok:#45d483; --bad:#ff6b6b; --warn:#f5b83d; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  header { display:flex; align-items:center; gap:12px; padding:12px 20px; border-bottom:1px solid var(--line); background:var(--panel); position:sticky; top:0; z-index:5; }
+  .brand { font-weight:700; font-size:16px; }
+  .brand span { color:var(--accent); }
+  .tag { color:var(--faint); font-size:12px; }
+  header .right { margin-left:auto; display:flex; gap:8px; }
+  button, input { font:inherit; }
+  button { background:none; color:var(--fg); border:1px solid var(--line); border-radius:7px; padding:5px 10px; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  main { max-width:1180px; margin:0 auto; padding:22px 20px 60px; }
+  .login { max-width:360px; margin:12vh auto; padding:24px; background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+  .login h1 { margin:0 0 6px; font-size:19px; }
+  .login p { color:var(--dim); margin:0 0 18px; font-size:12.5px; }
+  label { display:block; color:var(--dim); font-size:11px; text-transform:uppercase; letter-spacing:.06em; margin:12px 0 5px; }
+  input { width:100%; padding:9px 10px; border-radius:7px; border:1px solid var(--line); background:#0a1018; color:var(--fg); }
+  .primary { width:100%; margin-top:16px; background:var(--accent); color:#07101e; border-color:var(--accent); font-weight:700; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; margin-bottom:16px; }
+  .card h2 { margin:0; padding:11px 15px; border-bottom:1px solid var(--line); font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--dim); }
+  .body { padding:14px 15px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:10px; }
+  .panel { border:1px solid var(--line); border-radius:8px; padding:9px; min-width:0; }
+  .ptitle { color:var(--dim); font-size:11.5px; }
+  .pcur { float:right; font-family:ui-monospace,monospace; color:var(--fg); }
+  svg { width:100%; height:30px; display:block; margin:7px 0; }
+  svg path { fill:none; stroke:var(--accent); stroke-width:1.6; }
+  .row { display:flex; gap:8px; padding:4px 0; border-bottom:1px solid rgba(255,255,255,.03); font-size:12px; }
+  .row .muted { margin-left:auto; color:var(--faint); font-size:11px; }
+  .note { color:var(--faint); font-size:12px; }
+  #scope { margin-top:10px; }
+  #scopeResult { margin-top:8px; font-family:ui-monospace,monospace; font-size:12px; color:var(--warn); }
+  .toast { position:fixed; right:16px; bottom:16px; background:var(--panel); border-left:3px solid var(--bad); padding:10px 14px; border-radius:6px; }
+</style>
+</head>
+<body>
+<header id="head" hidden>
+  <div class="brand">ChangeMedic <span>developer portal</span></div>
+  <div class="tag" id="projectTag"></div>
+  <div class="right"><button id="refresh">refresh</button><button id="logout">sign out</button></div>
+</header>
+<main>
+  <div class="login" id="login">
+    <h1>Developer portal</h1>
+    <p>Sign in with the invite ChangeMedic sent you. You will only see your own project.</p>
+    <form id="loginForm">
+      <label for="email">Email</label><input id="email" type="email" autocomplete="username" required>
+      <label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required>
+      <button class="primary" type="submit">Sign in</button>
+    </form>
+  </div>
+  <div id="app" hidden>
+    <div class="card"><h2>Your project · live metrics</h2><div class="body"><div class="grid" id="panels"></div></div></div>
+    <div class="card"><h2>Active alerts (your project only)</h2><div class="body" id="alerts"></div></div>
+    <div class="card"><h2>Recent notifications</h2><div class="body" id="notes"></div></div>
+    <div class="card"><h2>Scope check</h2><div class="body">
+      <div class="note">The button below calls the admin control-plane endpoint. A client must receive 403.</div>
+      <button id="scope">Try admin control-plane endpoint</button>
+      <div id="scopeResult"></div>
+    </div></div>
+  </div>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ago = (iso) => { if(!iso) return ""; const d=new Date(/T/.test(iso)&&/(Z|[+-]\d\d:?\d\d)$/.test(iso)?iso:iso+"Z"); return isNaN(d)?"":d.toISOString().slice(11,19)+"Z"; };
+async function api(path, options = {}) {
+  const r = await fetch(path, {credentials:"same-origin", ...options});
+  if (r.status === 401) { showLogin(); throw new Error("session expired"); }
+  if (!r.ok) { const e = new Error(`HTTP ${r.status}`); e.status = r.status; let detail=""; try { detail=(await r.json()).detail||""; } catch(_) {} e.detail=detail; throw e; }
+  return r.json();
+}
+function showLogin(){ $("#login").hidden=false; $("#app").hidden=true; $("#head").hidden=true; }
+function toast(msg){ const t=document.createElement("div"); t.className="toast"; t.textContent=msg; document.body.append(t); setTimeout(()=>t.remove(),4000); }
+function spark(series){
+  const ns="http://www.w3.org/2000/svg", svg=document.createElementNS(ns,"svg");
+  const vals=series.flatMap(s=>(s.points||[]).map(p=>p[1]));
+  if(!vals.length) return svg;
+  const min=Math.min(...vals), max=Math.max(...vals), span=(max-min)||1;
+  for(const line of series){
+    const path=document.createElementNS(ns,"path");
+    path.setAttribute("d",(line.points||[]).map((p,i)=>(i?"L":"M")+(i*(100/Math.max(1,line.points.length-1))).toFixed(1)+" "+(28-((p[1]-min)/span)*26).toFixed(1)).join(" "));
+    svg.append(path);
+  }
+  return svg;
+}
+async function load(){
+  const me=await api("/auth/me");
+  if(!me.authenticated) return showLogin();
+  const projects=await api("/projects");
+  if(!projects.length) return toast("no project is shared with this account");
+  const project=projects[0];
+  $("#head").hidden=false; $("#app").hidden=false; $("#login").hidden=true;
+  $("#projectTag").textContent=`${project.service} @ ${project.namespace} · ${project.environment}`;
+  const [dash, alerts, notes]=await Promise.allSettled([
+    api("/dashboards/projects/"+encodeURIComponent(project.id)),
+    api("/dashboards/alerts"),
+    api("/dashboards/notifications?limit=12"),
+  ]);
+  const grid=$("#panels"); grid.textContent="";
+  if(dash.status==="fulfilled"){
+    for(const p of (dash.value.panels||[])){
+      const box=document.createElement("div"); box.className="panel";
+      const head=document.createElement("div"); head.innerHTML=`<span class="ptitle">${esc(p.title)}</span><span class="pcur">${esc((p.series||[])[0]?.current ?? "—")}</span>`;
+      box.append(head); box.append(spark(p.series||[]));
+      if(!(p.series||[]).length){ const n=document.createElement("div"); n.className="note"; n.textContent=p.detail||"no data"; box.append(n); }
+      grid.append(box);
+    }
+  }
+  const al=$("#alerts"); al.textContent="";
+  const active=alerts.status==="fulfilled"?(alerts.value.alerts||[]):[];
+  if(!active.length){ const d=document.createElement("div"); d.className="note"; d.textContent="no active alerts"; al.append(d); }
+  else for(const a of active){ const row=document.createElement("div"); row.className="row"; row.innerHTML=`<span>${esc(a.name)}</span><span class="muted">${esc(a.service||a.namespace||"")} · ${esc(a.state)}</span>`; al.append(row); }
+  const nt=$("#notes"); nt.textContent="";
+  const items=notes.status==="fulfilled"?(notes.value.notifications||[]):[];
+  if(!items.length){ const d=document.createElement("div"); d.className="note"; d.textContent="nothing yet"; nt.append(d); }
+  else for(const n of items){ const row=document.createElement("div"); row.className="row"; row.innerHTML=`<span>${esc(n.title)}</span><span class="muted">${esc(n.kind)} · ${esc(ago(n.at))}</span>`; nt.append(row); }
+}
+$("#loginForm").addEventListener("submit", async (e)=>{
+  e.preventDefault();
+  try {
+    await api("/auth/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({email:$("#email").value,password:$("#password").value})});
+    $("#loginForm").reset(); await load();
+  } catch(err){ toast(err.message); }
+});
+$("#refresh").addEventListener("click",()=>load().catch(err=>toast(err.message)));
+$("#logout").addEventListener("click",async()=>{ await api("/auth/logout",{method:"POST"}); showLogin(); });
+$("#scope").addEventListener("click",async()=>{
+  try { await api("/dashboards/control-plane"); $("#scopeResult").textContent="UNEXPECTED: control plane was readable"; }
+  catch(err){ $("#scopeResult").textContent=`HTTP ${err.status} ${err.detail||""} — access correctly refused`; }
+});
+load().catch(()=>{});
+setInterval(()=>{ if(!$("#app").hidden) load().catch(()=>{}); },15000);
+</script>
+</body>
+</html>
