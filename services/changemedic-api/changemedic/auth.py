@@ -236,9 +236,15 @@ def use_invite(db: Session, token: str, email: str) -> Invite | None:
 def seed_admin(db: Session) -> None:
     if not get_settings().auth_enabled:
         return
-    if db.scalar(select(User).where(User.role == "admin")) is not None:
-        return
     settings = get_settings()
+    existing = db.scalar(select(User).where(User.role == "admin"))
+    if existing is not None:
+        # Demo installs must not silently keep an old random bootstrap password
+        # after the operator pins a known value in the chart.
+        if settings.demo_login_enabled and settings.admin_password:
+            existing.password_hash = hash_password(settings.admin_password)
+            db.commit()
+        return
     password = settings.admin_password
     if not password:
         password = secrets.token_urlsafe(18)

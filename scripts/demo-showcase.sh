@@ -142,8 +142,7 @@ fault() {
   BASE="https://$HOST"
   export BASE
   export CM_URL="$BASE"
-  ADMIN_PASSWORD="$(kubectl -n changemedic get secret changemedic-auth \
-    -o jsonpath='{.data.admin-password}' | base64 -d)"
+  ADMIN_PASSWORD="${ADMIN_PASSWORD:-cm-admin-2026}"
 
   log "fault: login"
   local body login csrf
@@ -252,8 +251,7 @@ client_portal() {
   discover
   BASE="https://$HOST"
   local admin_body login csrf project invite token signup
-  ADMIN_PASSWORD="$(kubectl -n changemedic get secret changemedic-auth \
-    -o jsonpath='{.data.admin-password}' | base64 -d)"
+  ADMIN_PASSWORD="${ADMIN_PASSWORD:-cm-admin-2026}"
   admin_body="$(python3 -c 'import json,sys;print(json.dumps({"email":"admin@changemedic.local","password":sys.argv[1]}))' "$ADMIN_PASSWORD")"
   login="$(curl -s -c "$JAR" -X POST "$BASE/auth/login" -H 'content-type: application/json' --data-binary "$admin_body")"
   csrf="$(python3 -c 'import json,sys;print(json.load(sys.stdin)["csrf_token"])' <<< "$login")"

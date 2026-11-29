@@ -17,8 +17,14 @@ mode: assist
 
 auth:
   enabled: true
-  existingSecret: changemedic-auth
+  existingSecret: changemedic-auth   # token-encryption-key only
   adminEmail: admin@changemedic.local
+  adminPassword: cm-admin-2026       # fixed demo password
+
+demo:
+  loginEnabled: true
+  clientEmail: showcase-checkout@example.com
+  clientPassword: showcase-checkout-123
 
 database:
   existingSecret: changemedic-db

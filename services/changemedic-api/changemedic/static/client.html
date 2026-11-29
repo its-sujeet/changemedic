@@ -81,7 +81,17 @@ async function api(path, options = {}) {
   if (!r.ok) { const e = new Error(`HTTP ${r.status}`); e.status = r.status; let detail=""; try { detail=(await r.json()).detail||""; } catch(_) {} e.detail=detail; throw e; }
   return r.json();
 }
-function showLogin(){ $("#login").hidden=false; $("#app").hidden=true; $("#head").hidden=true; }
+async function autofillClientLogin(){
+  try {
+    const info=await (await fetch("/api")).json();
+    const demo=info.demo_login; if(!demo) return;
+    if(!$("#login").hidden){
+      $("#email").value=demo.client_email || demo.admin_email;
+      $("#password").value=demo.client_password || demo.admin_password;
+    }
+  } catch(_) {}
+}
+function showLogin(){ $("#login").hidden=false; $("#app").hidden=true; $("#head").hidden=true; autofillClientLogin(); }
 function toast(msg){ const t=document.createElement("div"); t.className="toast"; t.textContent=msg; document.body.append(t); setTimeout(()=>t.remove(),4000); }
 function spark(series){
   const ns="http://www.w3.org/2000/svg", svg=document.createElementNS(ns,"svg");
@@ -164,6 +174,7 @@ $("#scope").addEventListener("click",async()=>{
   try { await api("/dashboards/control-plane"); $("#scopeResult").textContent="UNEXPECTED: control plane was readable"; }
   catch(err){ $("#scopeResult").textContent=`HTTP ${err.status} ${err.detail||""} — access correctly refused`; }
 });
+autofillClientLogin();
 load().catch(()=>{});
 setInterval(()=>{ if(!$("#app").hidden) load().catch(()=>{}); },15000);
 </script>

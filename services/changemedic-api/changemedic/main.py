@@ -120,6 +120,16 @@ def create_app() -> FastAPI:
             "monitor_enabled": settings.monitor_enabled,
             "monitor_interval_seconds": settings.monitor_interval_seconds,
             "demo_controls_enabled": settings.demo_controls_enabled,
+            "demo_login": (
+                {
+                    "admin_email": settings.admin_email,
+                    "admin_password": settings.admin_password,
+                    "client_email": settings.demo_client_email,
+                    "client_password": settings.demo_client_password,
+                }
+                if settings.demo_login_enabled
+                else None
+            ),
             "docs": "/docs",
             "endpoints": [
                 "/healthz",

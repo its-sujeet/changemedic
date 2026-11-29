@@ -4235,6 +4235,15 @@ function route() {
 
 // -- sign in ------------------------------------------------------------------
 
+function autofillLogin() {
+  const demo = (state.apiInfo || {}).demo_login;
+  if (!demo) return;
+  const form = $("#login-form");
+  if (!form || !$("#login-screen") || $("#login-screen").hidden) return;
+  form.elements.email.value = demo.admin_email;
+  form.elements.password.value = demo.admin_password;
+}
+
 function showLogin(message) {
   stopPulse();
   clearTimeout(state.timer);
@@ -4243,6 +4252,7 @@ function showLogin(message) {
   $("#login-screen").hidden = false;
   $("#user-chip").hidden = true;
   $("#signout").hidden = true;
+  autofillLogin();
   if (message) toast(message, "warn");
 }
 
@@ -4326,6 +4336,7 @@ async function health() {
   try {
     const info = await api("/api");
     state.apiInfo = info;
+    autofillLogin();
     $("#health").textContent = info.service + " " + info.version;
     $("#health-chip").classList.remove("stale");
     $("#health-dot").classList.add("pulse");

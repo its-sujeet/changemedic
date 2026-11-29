@@ -119,17 +119,30 @@ spec:
               value: "true"
             - name: CM_ADMIN_EMAIL
               value: {{ .Values.auth.adminEmail | quote }}
-            {{- if .Values.auth.existingSecret }}
+            {{- if .Values.auth.adminPassword }}
+            - name: CM_ADMIN_PASSWORD
+              value: {{ .Values.auth.adminPassword | quote }}
+            {{- else if .Values.auth.existingSecret }}
             - name: CM_ADMIN_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: {{ .Values.auth.existingSecret }}
                   key: admin-password
+            {{- end }}
+            {{- if .Values.auth.existingSecret }}
             - name: CM_TOKEN_ENCRYPTION_KEY
               valueFrom:
                 secretKeyRef:
                   name: {{ .Values.auth.existingSecret }}
                   key: token-encryption-key
+            {{- end }}
+            {{- if .Values.demo.loginEnabled }}
+            - name: CM_DEMO_LOGIN_ENABLED
+              value: "true"
+            - name: CM_DEMO_CLIENT_EMAIL
+              value: {{ .Values.demo.clientEmail | quote }}
+            - name: CM_DEMO_CLIENT_PASSWORD
+              value: {{ .Values.demo.clientPassword | quote }}
             {{- end }}
             {{- end }}
             - name: CM_DATA_DIR

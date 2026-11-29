@@ -98,8 +98,13 @@ class Settings(BaseSettings):
     # admin password and a token encryption key.
     auth_enabled: bool = False
     admin_email: str = "admin@changemedic.local"
-    admin_password: str = ""
+    admin_password: str = "cm-admin-2026"
     session_ttl_hours: int = 12
+    # Demo-only: prefill the login forms and keep the seeded admin password in
+    # sync with the value above. Off by default for real installs.
+    demo_login_enabled: bool = False
+    demo_client_email: str = "showcase-checkout@example.com"
+    demo_client_password: str = "showcase-checkout-123"
     token_encryption_key: str = ""
 
     # Optional Grafana base URL for the per-project dashboard link in the console.

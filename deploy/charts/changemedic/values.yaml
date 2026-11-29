@@ -166,6 +166,13 @@ auth:
   enabled: false
   existingSecret: ""
   adminEmail: admin@changemedic.local
+  # Demo-only fixed password. Leave empty for a real install and use a Secret.
+  adminPassword: ""
+
+demo:
+  loginEnabled: false
+  clientEmail: showcase-checkout@example.com
+  clientPassword: showcase-checkout-123
 
 # Base URL used by the console's "Grafana" link (empty hides the link).
 grafana:
