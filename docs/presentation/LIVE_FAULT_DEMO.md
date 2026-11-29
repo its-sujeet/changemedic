@@ -1,3 +1,6 @@
+You can run the whole fault demo as a script: `./scripts/demo-showcase.sh --all`
+(prepare + fault), `--prepare`, `--fault`, or `--cleanup`.
+
 # Triggering a live fault — exact show script
 
 This is the part of the showcase where the audience watches a failure happen.

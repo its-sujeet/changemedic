@@ -117,6 +117,9 @@ three places, in increasing order of depth:
 If a teacher asks for implementation detail, do not add slides — quote the
 speaker note or open the corresponding document.
 
+The same flow can be executed with `./scripts/demo-showcase.sh --all` (or
+`--prepare` / `--fault` / `--cleanup`).
+
 ## Rebuilding the deck
 
 ```bash
