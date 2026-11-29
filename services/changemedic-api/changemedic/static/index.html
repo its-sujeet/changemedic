@@ -984,7 +984,7 @@ const state = {
   // Kept out of the incident poll's signature so a chart tick does not force a
   // re-render of everything else.
   dash: { at: 0, project: null, cp: null, baselines: null, protect: null, error: null, loading: false },
-  aiAgent: { actions: [], policy: null },
+  aiAgent: { actions: [], policy: null, last: null },
   // Alerts and notifications are fetched on a slower cadence than incidents.
   alerts: { available: false, alerts: [], counts: { firing: 0, pending: 0 } },
   notifications: [],
@@ -2060,16 +2060,28 @@ function aiAgentCard(detail) {
   const incidentId = detail && detail.id;
   if (!projectId) { body.append(el("div", "muted", "No project selected.")); return card; }
 
-  const runAgent = async () => {
-    let id = incidentId;
-    if (!id) {
-      const list = await api("/incidents?limit=1");
-      id = (list || [])[0] && list[0].id;
+  const runAgent = async (button) => {
+    button.disabled = true;
+    button.textContent = "Running AI agent…";
+    try {
+      let id = incidentId;
+      if (!id) {
+        const list = await api("/incidents?limit=1");
+        id = (list || [])[0] && list[0].id;
+      }
+      if (!id) { toast("no incident to act on yet", "warn"); return; }
+      const out = await api("/incidents/" + encodeURIComponent(id) + "/ai-agent/run", { method: "POST" });
+      state.aiAgent.last = { ...out, incident_id: id, ran_at: new Date().toISOString() };
+      toast("AI agent: " + out.status + " · " + out.action + " · " + out.model, "ok");
+      await render();
+    } catch (err) {
+      state.aiAgent.last = { status: "error", action: "none", model: "ui", reason: err.message, incident_id: "" };
+      toast("AI agent failed: " + err.message, "bad");
+      await render();
+    } finally {
+      button.disabled = false;
+      button.textContent = incidentId ? "Run agent on this incident" : "Run agent on latest incident";
     }
-    if (!id) { toast("no incident to act on yet", "warn"); return; }
-    const out = await api("/incidents/" + encodeURIComponent(id) + "/ai-agent/run", { method: "POST" });
-    toast("agent " + out.status + " · " + out.action, "ok");
-    await render();
   };
 
   const render = async () => {
@@ -2122,9 +2134,22 @@ function aiAgentCard(detail) {
     });
     const run = el("button", "btn btn-ghost", incidentId ? "Run agent on this incident" : "Run agent on latest incident");
     run.type = "button";
-    run.addEventListener("click", () => runAgent().catch((err) => toast(err.message, "bad")));
+    run.addEventListener("click", () => runAgent(run));
     const bar = el("div", "demo-actions"); bar.append(save, run); body.append(bar);
 
+    if (state.aiAgent.last) {
+      const last = state.aiAgent.last;
+      const box = el("div", "panel");
+      box.append(el("div", "ptitle", "Last AI run · " + ago(last.ran_at)));
+      box.append(el("div", null, last.status + " · " + last.action + " · " + (last.model || "")));
+      box.append(el("div", "pnote", last.reason || ""));
+      if (last.incident_id) {
+        const link = el("a", null, "open incident " + last.incident_id.slice(0, 18));
+        link.href = "#/incidents/" + encodeURIComponent(last.incident_id);
+        box.append(link);
+      }
+      body.append(box);
+    }
     body.append(el("div", "card-note", "Every decision is logged. Auto applies only the tested remediation path; patch output stays a proposal."));
     const logBox = el("div");
     if (!actions.length) logBox.append(el("div", "muted", "No AI decisions yet — press Run agent."));
