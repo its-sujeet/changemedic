@@ -37,8 +37,232 @@ def p(t): B.append(("p", t))
 def bullet(t): B.append(("bullet", t))
 def table(cap, headers, rows): B.append(("table", cap, headers, rows))
 def code(cap, text): B.append(("code", cap, text))
+
+def diagram(cap, key):
+    B.append(("diagram", cap, key))
+
 def image(cap, path): B.append(("image", cap, path))
 def pagebreak(): B.append(("pagebreak",))
+
+
+# ---------------------------------------------------------------------------
+# Drawn diagrams (real boxes, diamonds and arrows, not monospace text)
+# ---------------------------------------------------------------------------
+from PIL import Image, ImageDraw, ImageFont  # noqa: E402
+
+_FONT_PATH = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+_FONT_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+SCALE = 2
+
+
+def _font(size, bold=False):
+    path = _FONT_BOLD if bold else _FONT_PATH
+    try:
+        return ImageFont.truetype(path, int(size * SCALE))
+    except OSError:
+        return ImageFont.load_default()
+
+
+def _wrap(draw, text, font, max_width):
+    words = text.replace("\\n", " ").split()
+    lines, cur = [], ""
+    for word in words:
+        trial = (cur + " " + word).strip()
+        if draw.textlength(trial, font=font) <= max_width or not cur:
+            cur = trial
+        else:
+            lines.append(cur)
+            cur = word
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+def draw_diagram(path: Path, nodes: list[dict], edges: list[dict], height: int) -> None:
+    width = 1000
+    img = Image.new("RGB", (width * SCALE, height * SCALE), "white")
+    draw = ImageDraw.Draw(img)
+    lookup = {n["id"]: n for n in nodes}
+
+    def arrow(start, end, label, color="#34495E"):
+        sx, sy = start
+        ex, ey = end
+        draw.line([sx * SCALE, sy * SCALE, ex * SCALE, ey * SCALE], fill=color, width=3 * SCALE)
+        import math
+        ang = math.atan2(ey - sy, ex - sx)
+        arrow_len = 12
+        wing = 0.42
+        p1 = (ex - arrow_len * math.cos(ang - wing), ey - arrow_len * math.sin(ang - wing))
+        p2 = (ex - arrow_len * math.cos(ang + wing), ey - arrow_len * math.sin(ang + wing))
+        draw.polygon([(ex * SCALE, ey * SCALE), (p1[0] * SCALE, p1[1] * SCALE),
+                      (p2[0] * SCALE, p2[1] * SCALE)], fill=color)
+        if label:
+            mx, my = (sx + ex) / 2, (sy + ey) / 2
+            f = _font(15, True)
+            tw = draw.textlength(label, font=f)
+            draw.rounded_rectangle(((mx - tw / 2 - 6) * SCALE, (my - 11) * SCALE,
+                                    (mx + tw / 2 + 6) * SCALE, (my + 11) * SCALE),
+                                   radius=4 * SCALE, fill="white", outline="#B0BEC5")
+            draw.text((mx * SCALE, my * SCALE), label, font=f, fill="#263238", anchor="mm")
+
+    for edge in edges:
+        a, b = lookup[edge["a"]], lookup[edge["b"]]
+        acx, acy = a["x"], a["y"]
+        bcx, bcy = b["x"], b["y"]
+        sxoff = edge.get("src_dx", 0)
+        bxoff = edge.get("dst_dx", 0)
+        acx += sxoff
+        bcx += bxoff
+        if bcy > acy + 20:
+            start = (acx, acy + a["h"] / 2)
+            end = (bcx, bcy - b["h"] / 2)
+        elif bcy < acy - 20:
+            start = (acx, acy - a["h"] / 2)
+            end = (bcx, bcy + b["h"] / 2)
+        else:
+            side = 1 if bcx > acx else -1
+            start = (acx + side * a["w"] / 2, acy)
+            end = (bcx - side * b["w"] / 2, bcy)
+        arrow(start, end, edge.get("label", ""))
+
+    for n in nodes:
+        x, y, w, h = n["x"], n["y"], n["w"], n["h"]
+        shape = n.get("shape", "box")
+        fill = n.get("fill", "#D9E2F3")
+        outline = n.get("outline", "#546E7A")
+        box = ((x - w / 2) * SCALE, (y - h / 2) * SCALE,
+               (x + w / 2) * SCALE, (y + h / 2) * SCALE)
+        if shape == "diamond":
+            draw.polygon([(x * SCALE, (y - h / 2) * SCALE), ((x + w / 2) * SCALE, y * SCALE),
+                          (x * SCALE, (y + h / 2) * SCALE), ((x - w / 2) * SCALE, y * SCALE)],
+                         fill="#FFF3CD", outline=outline, width=2 * SCALE)
+        elif shape == "terminal":
+            draw.ellipse(box, fill="#C8E6C9", outline=outline, width=2 * SCALE)
+        elif shape == "io":
+            draw.polygon([((x - w / 2 + 18) * SCALE, (y - h / 2) * SCALE),
+                          ((x + w / 2) * SCALE, (y - h / 2) * SCALE),
+                          ((x + w / 2 - 18) * SCALE, (y + h / 2) * SCALE),
+                          ((x - w / 2) * SCALE, (y + h / 2) * SCALE)],
+                         fill=fill, outline=outline, width=2 * SCALE)
+        else:
+            draw.rounded_rectangle(box, radius=10 * SCALE, fill=fill,
+                                   outline=outline, width=2 * SCALE)
+        f = _font(n.get("fs", 17), n.get("bold", False))
+        lines = _wrap(draw, n["label"], f, w * SCALE - 24)
+        line_h = int(21 * SCALE)
+        top = y * SCALE - (len(lines) - 1) * line_h / 2
+        for i, line in enumerate(lines):
+            draw.text((x * SCALE, top + i * line_h), line, font=f,
+                      fill=n.get("color") or "#263238", anchor="mm")
+
+    img.save(path)
+
+
+def N(i, label, x, y, w=240, h=62, shape="box", fill="#D9E2F3", fs=17, bold=False,
+      color=None):
+    return dict(id=i, label=label, x=x, y=y, w=w, h=h, shape=shape,
+                fill=fill, fs=fs, bold=bold, color=color or "#263238")
+
+
+def E(a, b, label="", src_dx=0, dst_dx=0):
+    return dict(a=a, b=b, label=label, src_dx=src_dx, dst_dx=dst_dx)
+
+
+FIG1_NODES = [
+    N("s1", "Prometheus / Alertmanager", 170, 45, 250, 66, "io", "#E3F2FD"),
+    N("s2", "GitHub Actions (deploy)", 500, 45, 240, 66, "io", "#E3F2FD"),
+    N("s3", "Built-in prober (15 s)", 830, 45, 240, 66, "io", "#E3F2FD"),
+    N("ing", "Ingest / webhooks", 500, 165, 280),
+    N("led", "Project + deployment ledger", 500, 275, 300),
+    N("col", "Collect → Correlate → Capsule", 500, 385, 320),
+    N("rep", "Reproduce → Remediate → Verify", 500, 495, 330),
+    N("rpt", "Report + promotion gate", 500, 605, 300),
+    N("o1", "Console", 170, 730, 220, 60, "terminal", "#C8E6C9"),
+    N("o2", "Dashboards + Loki", 500, 730, 240, 60, "terminal", "#C8E6C9"),
+    N("o3", "AI decision log", 830, 730, 230, 60, "terminal", "#C8E6C9"),
+]
+FIG1_EDGES = [E("s1", "ing"), E("s2", "ing"), E("s3", "ing"),
+              E("ing", "led"), E("led", "col"), E("col", "rep"), E("rep", "rpt"),
+              E("rpt", "o1"), E("rpt", "o2"), E("rpt", "o3")]
+
+FIG2_NODES = [
+    N("root", "data/capsules/<incident-id>/", 500, 45, 360, 60, "box",
+      "#37474F", fs=17, bold=True, color="#FFFFFF"),
+    N("b1", "Collected evidence", 250, 155, 230, 58, "box", "#BBDEFB", bold=True),
+    N("b2", "Proof and report", 750, 155, 230, 58, "box", "#BBDEFB", bold=True),
+    N("f1", "capsule.json", 130, 260, 190, 50, "file", "#F5F5F5", fs=14),
+    N("f2", "summary.json", 370, 260, 190, 50, "file", "#F5F5F5", fs=14),
+    N("f3", "events.json", 130, 340, 190, 50, "file", "#F5F5F5", fs=14),
+    N("f4", "deployment.json", 370, 340, 190, 50, "file", "#F5F5F5", fs=14),
+    N("f5", "environment.json", 130, 420, 190, 50, "file", "#F5F5F5", fs=13),
+    N("f6", "changeset.json", 370, 420, 190, 50, "file", "#F5F5F5", fs=14),
+    N("f7", "hypotheses.json", 130, 500, 190, 50, "file", "#F5F5F5", fs=14),
+    N("f8", "metrics/error_rate.json", 370, 500, 210, 50, "file", "#F5F5F5", fs=13),
+    N("f9", "logs/signatures.json", 250, 580, 220, 50, "file", "#F5F5F5", fs=13),
+    N("p1", "reproduction.json", 650, 260, 210, 50, "file", "#F5F5F5", fs=14),
+    N("p2", "verification.json", 870, 260, 210, 50, "file", "#F5F5F5", fs=14),
+    N("p3", "report.md", 650, 350, 210, 50, "file", "#F5F5F5", fs=14),
+    N("p4", "manifest.sha256", 870, 350, 210, 50, "file", "#FFF3CD", fs=14),
+]
+FIG2_EDGES = [E("root", "b1"), E("root", "b2")]
+for _n in ("f1", "f3", "f5", "f7"):
+    FIG2_EDGES.append(E("b1", _n, src_dx=-55))
+for _n in ("f2", "f4", "f6", "f8"):
+    FIG2_EDGES.append(E("b1", _n, src_dx=55))
+FIG2_EDGES.append(E("b1", "f9"))
+FIG2_EDGES.append(E("b2", "p1", src_dx=-55))
+FIG2_EDGES.append(E("b2", "p2", src_dx=55))
+FIG2_EDGES.append(E("b2", "p3", src_dx=-55))
+FIG2_EDGES.append(E("b2", "p4", src_dx=55))
+
+FIG3_NODES = [
+    N("t", "Trigger: deploy / alert / 15 s probe", 500, 35, 400, 62, "io", "#E3F2FD"),
+    N("d", "Open / deduplicate incident", 500, 135, 350),
+    N("c", "Collect: pods, events, logs, env", 500, 235, 370),
+    N("diff", "Diff ledger → change set", 300, 335, 280),
+    N("ev", "Traffic + pod-state evidence", 700, 335, 280),
+    N("q1", "Fault class identified?", 500, 445, 250, 92, "diamond"),
+    N("na", "Report: unavailable", 855, 445, 190, 56, "box", "#F5F5F5", fs=14),
+    N("hyp", "Rank hypotheses + evidence refs", 500, 560, 370),
+    N("repro", "Reproduce in cm-repro namespace", 500, 660, 370),
+    N("pol", "Policy decision: autonomy, guardrails", 500, 760, 380),
+    N("act", "Execute bounded remediation", 500, 860, 340),
+    N("ver", "Verify: re-measure + regression checks", 500, 960, 390),
+    N("q2", "Verified?", 500, 1070, 190, 90, "diamond"),
+    N("rev", "Revert + log failure", 855, 1070, 200, 56, "box", "#FFEBEE", fs=14),
+    N("done", "Resolved + gate open", 500, 1180, 280, 62, "terminal", "#C8E6C9"),
+]
+FIG3_EDGES = [E("t", "d"), E("d", "c"), E("c", "diff"), E("c", "ev"),
+              E("diff", "q1"), E("ev", "q1"), E("q1", "na", "no"), E("q1", "hyp", "yes"),
+              E("hyp", "repro"), E("repro", "pol"), E("pol", "act"), E("act", "ver"),
+              E("ver", "q2"), E("q2", "rev", "no"), E("q2", "done", "yes")]
+
+FIG4_NODES = [
+    N("a0", "Incident flagged", 320, 35, 260, 58, "io", "#E3F2FD"),
+    N("a1", "Read project AI policy", 320, 130, 280),
+    N("a2", "Enabled?", 320, 235, 190, 88, "diamond"),
+    N("a2n", "Log 'blocked'; stop", 790, 235, 220, 58, "box", "#FFEBEE", fs=14),
+    N("a3", "Ask model or deterministic fallback", 320, 345, 320),
+    N("a4", "Action allowed?", 320, 455, 210, 88, "diamond"),
+    N("a4n", "Log 'proposed'", 790, 455, 210, 58, "box", "#FFF3CD", fs=14),
+    N("a5", "Namespace + risk ok?", 320, 565, 230, 88, "diamond"),
+    N("a5n", "Log 'blocked'", 790, 565, 210, 58, "box", "#FFEBEE", fs=14),
+    N("a6", "Auto + tested remediation?", 320, 675, 250, 88, "diamond"),
+    N("a6n", "Log 'proposed'; await approval", 800, 675, 250, 58, "box", "#FFF3CD", fs=13),
+    N("a7", "Execute tested remediation", 320, 780, 310, 62, "box", "#C8E6C9"),
+    N("a8", "Append AIAction + show Last AI run", 320, 875, 340, 62, "terminal", "#C8E6C9"),
+]
+FIG4_EDGES = [E("a0", "a1"), E("a1", "a2"), E("a2", "a2n", "no"), E("a2", "a3", "yes"),
+              E("a3", "a4"), E("a4", "a4n", "no"), E("a4", "a5", "yes"),
+              E("a5", "a5n", "no"), E("a5", "a6", "yes"),
+              E("a6", "a6n", "no"), E("a6", "a7", "yes"), E("a7", "a8")]
+
+_DIAGRAMS = {
+    "Figure 1: ChangeMedic system context": (FIG1_NODES, FIG1_EDGES, 800),
+    "Figure 2: Incident Capsule layout": (FIG2_NODES, FIG2_EDGES, 650),
+    "Figure 3: Incident investigation and recovery flow": (FIG3_NODES, FIG3_EDGES, 1250),
+    "Figure 4: AI agent decision flow": (FIG4_NODES, FIG4_EDGES, 950),
+}
 
 # --------------------------------------------------------------------------- Chapter 1
 h1("1. INTRODUCTION")
@@ -270,21 +494,7 @@ p("The design separates ingestion, evidence, decision and proof. Ingestion compo
   "capsule. The decision component diffs the ledger and ranks hypotheses. The proof components "
   "reproduce the fault, apply the policy-selected fix and verify it with the same replay. The console "
   "and dashboards are read-only views over this state.")
-code("Figure 1: ChangeMedic system context",
-     "Prometheus / Alertmanager --\
-                              \
-  GitHub Actions (deploy) -----\
-                               \
-  Built-in prober (15 s) -------\
-                                 \
-  CI deploy ---> [ Ingest / webhooks ] ---> [ Project + ledger ]\n"
-     "                                             |\n"
-     "                                             v\n"
-     "                 [ Collect ] -> [ Correlate ] -> [ Capsule + manifest ]\n"
-     "                                             |\n"
-     "                      [ Reproduce ] -> [ Remediate ] -> [ Verify ]\n"
-     "                                             |\n"
-     "                    [ Report + gate ] -> [ Console / dashboards / AI log ]")
+diagram("Figure 1: ChangeMedic system context", "Figure 1: ChangeMedic system context")
 table("Table 7: Components and responsibilities",
       ["Component", "Responsibility"],
       [["Ingest routers", "Deployment, Alertmanager and GitHub webhooks with signature checks"],
@@ -327,21 +537,7 @@ table("Table 9: Principal records",
        ["Policy", "project_id, enabled, autonomy, allowed_actions, allowed_namespaces, max_risk"],
        ["AIAction", "incident_id, action, status, decision JSON, model, reason, created_at"]])
 h3("5.3.3 Capsule layout")
-code("Figure 2: Incident Capsule layout",
-     "data/capsules/<incident-id>/\n"
-     "  capsule.json            sealed document with evidence references\n"
-     "  summary.json            pod state, restarts, ready count\n"
-     "  events.json             namespace events scoped to current pods\n"
-     "  deployment.json         current rollout state\n"
-     "  environment.json        redacted environment (key names only)\n"
-     "  changeset.json          rendered-value diff against last good\n"
-     "  hypotheses.json         ranked classes with evidence pointers\n"
-     "  metrics/error_rate.json bounded traffic measurement\n"
-     "  logs/signatures.json    fixed Loki signatures\n"
-     "  reproduction.json       isolated replay verdict\n"
-     "  verification.json       fault-gone and regression-check verdict\n"
-     "  report.md               rendered report\n"
-     "  manifest.sha256         inventory of all files and their hashes")
+diagram("Figure 2: Incident Capsule layout", "Figure 2: Incident Capsule layout")
 h3("5.3.4 Access-control matrix")
 table("Table 10: Project-scoped access",
       ["Resource", "Administrator", "Client (invited)", "Anonymous"],
@@ -359,68 +555,8 @@ p("The AI agent is a per-project capability. A project member sets enabled, auto
   "proposal. Every decision is written to the AI action log with status, action, model, reason and "
   "timestamp, and is visible in the dashboard card and the incident capsule tab.")
 h2("5.4 Flowcharts")
-code("Figure 3: Incident investigation and recovery flow",
-     "                 +-------------------+\n"
-     "                 | deploy / alert /  |\n"
-     "                 | 15 s prober       |\n"
-     "                 +---------+---------+\n"
-     "                           v\n"
-     "                  +-----------------+\n"
-     "                  | dedupe incident |\n"
-     "                  +---------+---------+\n"
-     "                            v\n"
-     "        +----------- collect + capsule ----------+\n"
-     "        |                                       |\n"
-     "        v                                       v\n"
-     " +-------------+                        +-------------+\n"
-     " | diff ledger |                        | traffic /   |\n"
-     " +------+------+                        | pod state   |\n"
-     "        |                               +------+------+\n"
-     "        +--------------+----------------------+\n"
-     "                       v\n"
-     "              +----------------+\n"
-     "              | rank fault     |\n"
-     "              | + evidence ref |\n"
-     "              +--------+-------+\n"
-     "                       v\n"
-     "              +----------------+\n"
-     "              | reproduce in   |\n"
-     "              | cm-repro ns    |\n"
-     "              +--------+-------+\n"
-     "                       v\n"
-     "              +----------------+\n"
-     "              | policy action |\n"
-     "              +--------+-------+\n"
-     "                       v\n"
-     "              +----------------+\n"
-     "              | verify + gate  |\n"
-     "              +----------------+")
-code("Figure 4: AI agent decision flow",
-     "  incident flagged\n"
-     "        |\n"
-     "        v\n"
-     "  read project AI policy\n"
-     "        |\n"
-     "        v\n"
-     "  policy.enabled? --no--> log 'blocked', stop\n"
-     "        | yes\n"
-     "        v\n"
-     "  ask model (or deterministic fallback)\n"
-     "        |\n"
-     "        v\n"
-     "  action in allowed_actions? --no--> log 'proposed', stop\n"
-     "        | yes\n"
-     "        v\n"
-     "  namespace in allowlist and risk <= max_risk? --no--> log 'blocked'\n"
-     "        | yes\n"
-     "        v\n"
-     "  autonomy = auto and action = tested remediation?\n"
-     "        | yes                         | no\n"
-     "        v                             v\n"
-     "  execute + verify                 log 'proposed' / await approval\n"
-     "        |\n"
-     "        v\n"
-     "  append AIAction row + show 'Last AI run'")
+diagram("Figure 3: Incident investigation and recovery flow", "Figure 3: Incident investigation and recovery flow")
+diagram("Figure 4: AI agent decision flow", "Figure 4: AI agent decision flow")
 h2("5.5 Pseudo code")
 code("Figure 5: Correlation and verification pseudo code",
      "CORRELATE(incident):\n"
@@ -957,6 +1093,15 @@ def build(path: Path, toc_entries, pages=None):
             add_table(doc, block[1], block[2], block[3])
         elif kind == "code":
             add_code_figure(doc, block[1], block[2])
+        elif kind == "diagram":
+            nodes, edges, height = _DIAGRAMS[block[2]]
+            img_path = TMP / ("diagram_" + str(abs(hash(block[2]))) + ".png")
+            draw_diagram(img_path, nodes, edges, height)
+            par = doc.add_paragraph()
+            par.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            run = par.add_run()
+            run.add_picture(str(img_path), width=Inches(5.4))
+            add_caption(doc, block[1])
         elif kind == "image":
             add_image(doc, block[1], block[2])
         elif kind == "pagebreak":
