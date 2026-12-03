@@ -3,14 +3,13 @@
 
 from __future__ import annotations
 
-import shutil
 import subprocess
 from pathlib import Path
 
 from docx import Document
 from docx.enum.section import WD_SECTION
 from docx.enum.table import WD_CELL_VERTICAL_ALIGNMENT, WD_TABLE_ALIGNMENT
-from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK, WD_TAB_ALIGNMENT, WD_TAB_LEADER
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT, WD_TAB_LEADER
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Inches, Pt, RGBColor
@@ -762,7 +761,7 @@ code("Figure 10: Excerpt from a capsule report",
      "status: resolved    verified: true    gate: open")
 h2("8.4 Verification Commands")
 code("Figure 11: Commands used to verify the delivered system",
-     "git rev-parse --short HEAD                       # c0d888a at submission\n"
+     "git rev-parse --short HEAD                       # current main HEAD\n"
      ".venv/bin/ruff check .                           # All checks passed\n"
      ".venv/bin/python -m pytest services             # 289 passed\n"
      "curl -s https://13-235-56-144.nip.io/healthz    # 200\n"
@@ -784,7 +783,7 @@ p("[9] SQLAlchemy Documentation, 'ORM session and query API', https://docs.sqlal
 p("[10] k3s Documentation, 'Lightweight Kubernetes', https://k3s.io/")
 p("[11] GitHub Actions Documentation, 'workflow_dispatch and repository webhooks', https://docs.github.com/actions")
 p("[12] Amazon EC2 Documentation, 'Instance lifecycle: stop and start', https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/")
-p("[13] Project source files: docs/architecture.md, docs/evaluation.md, docs/status.md, docs/demo.md and the repository at commit c0d888a.")
+p("[13] Project source files: docs/architecture.md, docs/evaluation.md, docs/status.md, docs/demo.md and the repository at the current main branch.")
 h2("9.1 GitHub Repository URLs")
 p("The project is published as a public repository. The following URLs locate every part of the work that lives on GitHub.")
 table("Table 17: GitHub URLs for the project",
@@ -792,7 +791,7 @@ table("Table 17: GitHub URLs for the project",
       [["Main project repository", "https://github.com/its-sujeet/changemedic"],
        ["Repository clone URL", "https://github.com/its-sujeet/changemedic.git"],
        ["Source tree (main branch)", "https://github.com/its-sujeet/changemedic/tree/main"],
-       ["Submitted commit c0d888a", "https://github.com/its-sujeet/changemedic/commit/c0d888ac8f90ccb16e6018681f4fc06dc9da1342"],
+       ["Current source tree", "https://github.com/its-sujeet/changemedic/tree/main"],
        ["Commit history", "https://github.com/its-sujeet/changemedic/commits/main"],
        ["GitHub Actions CI runs", "https://github.com/its-sujeet/changemedic/actions"],
        ["Issues", "https://github.com/its-sujeet/changemedic/issues"],
@@ -832,11 +831,17 @@ def set_run_font(run, name=FONT, size=None, bold=None, color=None):
 
 def add_page_field(paragraph):
     run = paragraph.add_run()
-    begin = OxmlElement("w:fldChar"); begin.set(qn("w:fldCharType"), "begin")
-    instr = OxmlElement("w:instrText"); instr.set(qn("xml:space"), "preserve"); instr.text = "PAGE"
-    separate = OxmlElement("w:fldChar"); separate.set(qn("w:fldCharType"), "separate")
-    text = OxmlElement("w:t"); text.text = "1"
-    end = OxmlElement("w:fldChar"); end.set(qn("w:fldCharType"), "end")
+    begin = OxmlElement("w:fldChar")
+    begin.set(qn("w:fldCharType"), "begin")
+    instr = OxmlElement("w:instrText")
+    instr.set(qn("xml:space"), "preserve")
+    instr.text = "PAGE"
+    separate = OxmlElement("w:fldChar")
+    separate.set(qn("w:fldCharType"), "separate")
+    text = OxmlElement("w:t")
+    text.text = "1"
+    end = OxmlElement("w:fldChar")
+    end.set(qn("w:fldCharType"), "end")
     for node in (begin, instr, separate, text, end):
         run._r.append(node)
     set_run_font(run, FONT, 11)
