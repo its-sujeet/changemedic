@@ -333,6 +333,20 @@ from alert to verified fix without touching the first project's ledger),
 `docs/architecture.md` for the project-scoped pipeline and
 `docs/capsule-schema.md` for the capsule contract.
 
+## GitHub
+
+| Resource | URL |
+|---|---|
+| Project repository (public) | https://github.com/its-sujeet/changemedic |
+| Clone URL | https://github.com/its-sujeet/changemedic.git |
+| Source tree | https://github.com/its-sujeet/changemedic/tree/main |
+| Submitted commit | https://github.com/its-sujeet/changemedic/commit/c0d888ac8f90ccb16e6018681f4fc06dc9da1342 |
+| CI runs | https://github.com/its-sujeet/changemedic/actions |
+| Issues | https://github.com/its-sujeet/changemedic/issues |
+| Faultable demo workload | https://github.com/its-sujeet/changemedic-demo-app |
+| Demo deployment workflow | https://github.com/its-sujeet/changemedic-demo-app/actions |
+| INT 334 project report (DOCX/PDF) | `docs/report/` in this repository |
+
 ## License
 
 Course project (INT334). Not for production use.
